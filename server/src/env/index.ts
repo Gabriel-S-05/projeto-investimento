@@ -48,6 +48,8 @@ const environmentSchema = z.object({
   PLUGGY_CLIENT_ID: z.string().optional().default(''),
 
   PLUGGY_CLIENT_SECRET: z.string().optional().default(''),
+
+  PLUGGY_PASSPORT_ITEMS: z.string().optional().default(''),
 })
 
 const parsedEnvironment = environmentSchema.safeParse(process.env)
@@ -67,4 +69,24 @@ export function isPluggyConfigured(): boolean {
   return Boolean(
     env.PLUGGY_CLIENT_ID.trim() && env.PLUGGY_CLIENT_SECRET.trim(),
   )
+}
+
+export function getPluggyPassportItemsMap(): Map<string, string> {
+  const map = new Map<string, string>()
+  const raw = env.PLUGGY_PASSPORT_ITEMS.trim()
+  if (!raw) {
+    return map
+  }
+
+  for (const entry of raw.split(',')) {
+    const trimmed = entry.trim()
+    if (!trimmed) continue
+
+    const parts = trimmed.split(':')
+    if (parts.length === 2 && parts[0] && parts[1]) {
+      map.set(parts[0].trim().toLowerCase(), parts[1].trim())
+    }
+  }
+
+  return map
 }

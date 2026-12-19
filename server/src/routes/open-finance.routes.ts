@@ -9,13 +9,17 @@ import {
   getDatabasePool,
   sql,
 } from '../database/connection.js'
-import { isPluggyConfigured } from '../env/index.js'
+import {
+  getPluggyPassportItemsMap,
+  isPluggyConfigured,
+} from '../env/index.js'
 import { requireAuth } from '../plugins/auth.js'
 import {
   assertUserCanConnectBank,
   BankLimitExceededError,
   disconnectUserBank,
   persistOpenFinanceSnapshot,
+  type SyncedBankResult,
 } from '../services/open-finance-sync.service.js'
 import {
   createOpenFinanceConnectToken,
@@ -84,12 +88,16 @@ export async function openFinanceRoutes(
 
       const connections = connectionsRes.recordset
       const pluggyReady = isPluggyConfigured()
+      const passportMap = getPluggyPassportItemsMap()
 
       return reply.status(200).send({
         pluggyConfigured: pluggyReady,
         mode: pluggyReady
           ? 'PLUGGY_LIVE'
           : 'LOCAL_SIMULATOR',
+        passportAvailableBanks: Array.from(
+          passportMap.keys(),
+        ),
         maxBanks,
         connectedCount: connections.length,
         remainingSlots: Math.max(
@@ -159,6 +167,61 @@ export async function openFinanceRoutes(
     },
   )
 
+  // Importa/sincroniza automaticamente todos os bancos autorizados no Pluggy Passport (respeitando o limite de 5)
+  app.post(
+    '/open-finance/passport/sync',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id
+
+      if (!isPluggyConfigured()) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message:
+            'Credenciais da Pluggy não configuradas no server/.env.',
+        })
+      }
+
+      const passportMap = getPluggyPassportItemsMap()
+      if (passportMap.size === 0) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message:
+            'Nenhum itemId configurado em PLUGGY_PASSPORT_ITEMS.',
+        })
+      }
+
+      const synced: SyncedBankResult[] = []
+
+      for (const [bankCode, itemId] of passportMap.entries()) {
+        try {
+          await assertUserCanConnectBank(userId, bankCode)
+          const snapshot = await fetchRealPluggySnapshot(
+            itemId,
+            bankCode,
+          )
+          const result = await persistOpenFinanceSnapshot(
+            userId,
+            snapshot,
+          )
+          synced.push(result)
+        } catch (error) {
+          if (error instanceof BankLimitExceededError) {
+            break
+          }
+          throw error
+        }
+      }
+
+      return reply.status(200).send({
+        syncedCount: synced.length,
+        results: synced,
+      })
+    },
+  )
+
   app.post(
     '/open-finance/connections',
     { preHandler: [requireAuth] },
@@ -179,21 +242,21 @@ export async function openFinanceRoutes(
 
       const { bankCode, pluggyItemId, simulate } =
         parsed.data
+      const normalizedCode = bankCode?.toLowerCase()
+      const passportMap = getPluggyPassportItemsMap()
+      const mappedPassportItemId = normalizedCode
+        ? passportMap.get(normalizedCode)
+        : undefined
+
+      const effectivePluggyItemId =
+        pluggyItemId ??
+        (!simulate ? mappedPassportItemId : undefined)
 
       try {
-        if (pluggyItemId && !simulate) {
-          if (!isPluggyConfigured()) {
-            return reply.status(400).send({
-              statusCode: 400,
-              error: 'Bad Request',
-              message:
-                'PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET ainda não estão configurados no server/.env. Use simulate: true ou configure suas chaves da Pluggy.',
-            })
-          }
-
+        if (effectivePluggyItemId && isPluggyConfigured()) {
           const snapshot = await fetchRealPluggySnapshot(
-            pluggyItemId,
-            bankCode,
+            effectivePluggyItemId,
+            normalizedCode,
           )
           const result = await persistOpenFinanceSnapshot(
             userId,
@@ -203,20 +266,20 @@ export async function openFinanceRoutes(
           return reply.status(201).send(result)
         }
 
-        if (!bankCode) {
+        if (!normalizedCode) {
           return reply.status(400).send({
             statusCode: 400,
             error: 'Bad Request',
             message:
-              'Informe o código do banco (bankCode) para simular a conexão Open Finance.',
+              'Informe o código do banco (bankCode) ou o itemId do Pluggy Passport.',
           })
         }
 
-        if (!getBankByCode(bankCode)) {
+        if (!getBankByCode(normalizedCode)) {
           return reply.status(400).send({
             statusCode: 400,
             error: 'Bad Request',
-            message: `Banco não suportado no catálogo: ${bankCode}`,
+            message: `Banco não suportado no catálogo: ${normalizedCode}`,
           })
         }
 
@@ -227,7 +290,7 @@ export async function openFinanceRoutes(
           .input(
             'bankCode',
             sql.NVarChar(60),
-            bankCode.toLowerCase(),
+            normalizedCode,
           )
           .query<{ pluggy_item_id: string | null }>(`
             SELECT pluggy_item_id
@@ -237,7 +300,7 @@ export async function openFinanceRoutes(
           `)
 
         const snapshot = generateSimulatedSnapshot(
-          bankCode,
+          normalizedCode,
           existingItem.recordset[0]?.pluggy_item_id,
         )
 
@@ -296,13 +359,17 @@ export async function openFinanceRoutes(
         })
       }
 
-      if (
+      const passportItemId =
+        getPluggyPassportItemsMap().get(bankCode)
+      const realItemId =
         connection.provider === 'PLUGGY' &&
-        connection.pluggy_item_id &&
-        isPluggyConfigured()
-      ) {
+        connection.pluggy_item_id
+          ? connection.pluggy_item_id
+          : passportItemId
+
+      if (realItemId && isPluggyConfigured()) {
         const snapshot = await fetchRealPluggySnapshot(
-          connection.pluggy_item_id,
+          realItemId,
           bankCode,
         )
         const result = await persistOpenFinanceSnapshot(

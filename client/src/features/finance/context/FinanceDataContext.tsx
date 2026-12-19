@@ -20,12 +20,15 @@ import { useAuth } from '../../auth/context/AuthContext'
 interface FinanceDataContextValue {
   overview: FinanceOverviewResponse | null
   openFinanceMode: 'PLUGGY_LIVE' | 'LOCAL_SIMULATOR'
+  passportAvailableBanks: string[]
   maxBanks: number
   isLoadingData: boolean
   syncingBankCode: string | null
   errorMessage: string | null
   refreshFinanceData: () => Promise<void>
   connectBanks: (bankCodes: string[]) => Promise<void>
+  connectByItemId: (pluggyItemId: string) => Promise<void>
+  syncPassportWallet: () => Promise<void>
   openLivePluggyWidget: (
     preferredBankCode?: string,
   ) => Promise<boolean>
@@ -48,6 +51,10 @@ export function FinanceDataProvider({
   const [openFinanceMode, setOpenFinanceMode] = useState<
     'PLUGGY_LIVE' | 'LOCAL_SIMULATOR'
   >('LOCAL_SIMULATOR')
+  const [
+    passportAvailableBanks,
+    setPassportAvailableBanks,
+  ] = useState<string[]>([])
   const [maxBanks, setMaxBanks] = useState<number>(
     MAX_CONNECTED_BANKS,
   )
@@ -76,6 +83,9 @@ export function FinanceDataProvider({
       ])
 
       setOpenFinanceMode(statusData.mode)
+      setPassportAvailableBanks(
+        statusData.passportAvailableBanks ?? [],
+      )
       setMaxBanks(statusData.maxBanks)
       setOverview(overviewData)
     } catch (error) {
@@ -147,6 +157,36 @@ export function FinanceDataProvider({
     [refreshFinanceData],
   )
 
+  const connectByItemId = useCallback(
+    async (pluggyItemId: string): Promise<void> => {
+      const trimmed = pluggyItemId.trim()
+      if (!trimmed) return
+
+      setErrorMessage(null)
+      setSyncingBankCode('passport')
+      try {
+        await openFinanceApi.connectBank({
+          pluggyItemId: trimmed,
+        })
+        await refreshFinanceData()
+      } finally {
+        setSyncingBankCode(null)
+      }
+    },
+    [refreshFinanceData],
+  )
+
+  const syncPassportWallet = useCallback(async (): Promise<void> => {
+    setErrorMessage(null)
+    setSyncingBankCode('passport')
+    try {
+      await openFinanceApi.syncPassportBanks()
+      await refreshFinanceData()
+    } finally {
+      setSyncingBankCode(null)
+    }
+  }, [refreshFinanceData])
+
   const connectBanks = useCallback(
     async (bankCodes: string[]): Promise<void> => {
       if (bankCodes.length === 0) {
@@ -155,18 +195,23 @@ export function FinanceDataProvider({
 
       setErrorMessage(null)
 
-      if (openFinanceMode === 'PLUGGY_LIVE') {
-        // Open official Pluggy Connect consent widget
-        await openLivePluggyWidget(bankCodes[0])
-        return
-      }
-
       for (const code of bankCodes) {
+        const isPassportBank =
+          passportAvailableBanks.includes(code.toLowerCase())
+
+        if (
+          openFinanceMode === 'PLUGGY_LIVE' &&
+          !isPassportBank
+        ) {
+          await openLivePluggyWidget(code)
+          continue
+        }
+
         setSyncingBankCode(code)
         try {
           await openFinanceApi.connectBank({
             bankCode: code,
-            simulate: true,
+            simulate: openFinanceMode !== 'PLUGGY_LIVE',
           })
         } finally {
           setSyncingBankCode(null)
@@ -178,6 +223,7 @@ export function FinanceDataProvider({
     [
       openFinanceMode,
       openLivePluggyWidget,
+      passportAvailableBanks,
       refreshFinanceData,
     ],
   )
@@ -216,12 +262,15 @@ export function FinanceDataProvider({
     () => ({
       overview,
       openFinanceMode,
+      passportAvailableBanks,
       maxBanks,
       isLoadingData,
       syncingBankCode,
       errorMessage,
       refreshFinanceData,
       connectBanks,
+      connectByItemId,
+      syncPassportWallet,
       openLivePluggyWidget,
       syncBank,
       disconnectBank,
@@ -229,12 +278,15 @@ export function FinanceDataProvider({
     [
       overview,
       openFinanceMode,
+      passportAvailableBanks,
       maxBanks,
       isLoadingData,
       syncingBankCode,
       errorMessage,
       refreshFinanceData,
       connectBanks,
+      connectByItemId,
+      syncPassportWallet,
       openLivePluggyWidget,
       syncBank,
       disconnectBank,

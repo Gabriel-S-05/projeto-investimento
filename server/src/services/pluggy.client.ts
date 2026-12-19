@@ -208,26 +208,11 @@ export async function createOpenFinanceConnectToken(params: {
 }
 
 export async function deletePluggyItemIfApplicable(
-  itemId: string | null,
-  provider: string,
+  _itemId: string | null,
+  _provider: string,
 ): Promise<void> {
-  if (
-    !itemId ||
-    provider !== 'PLUGGY' ||
-    !isPluggyConfigured()
-  ) {
-    return
-  }
-
-  try {
-    const apiKey = await getPluggyApiKey()
-    await fetch(`${env.PLUGGY_API_URL}/items/${itemId}`, {
-      method: 'DELETE',
-      headers: { 'X-API-KEY': apiKey },
-    })
-  } catch {
-    // Non-fatal on local disconnection
-  }
+  // Segurança para Pluggy Passport: nunca enviamos DELETE /items/{id} para a Pluggy
+  // ao desconectar localmente no Finance App, preservando a carteira do usuário no Pluggy Passport.
 }
 
 interface PluggyItemResponse {
@@ -244,6 +229,7 @@ interface PluggyAccountResponse {
   type: 'BANK' | 'CREDIT'
   subtype: string
   name: string
+  marketingName?: string | null
   balance: number
   currencyCode: string
   creditData?: {
@@ -387,24 +373,33 @@ export async function fetchRealPluggySnapshot(
   itemId: string,
   preferredBankCode?: string,
 ): Promise<OpenFinanceSnapshot> {
-  const item = await pluggyRequest<PluggyItemResponse>(
-    `/items/${itemId}`,
-  )
+  const [item, accountsResponse, investmentsResponse] =
+    await Promise.all([
+      pluggyRequest<PluggyItemResponse>(
+        `/items/${encodeURIComponent(itemId)}`,
+      ),
+      pluggyRequest<{
+        results: PluggyAccountResponse[]
+      }>(`/accounts?itemId=${encodeURIComponent(itemId)}`),
+      pluggyRequest<{
+        results: PluggyInvestmentResponse[]
+      }>(
+        `/investments?itemId=${encodeURIComponent(itemId)}`,
+      ).catch(() => ({ results: [] })),
+    ])
 
-  const connectorName =
-    item.connector?.name ?? 'Open Finance'
-  const resolvedBank = resolveBankFromConnectorName(
+  const connectorName = item.connector?.name ?? ''
+  const institutionHints = [
     connectorName,
+    ...accountsResponse.results.map(
+      (a) => `${a.name ?? ''} ${a.marketingName ?? ''}`,
+    ),
+  ].join(' ')
+
+  const resolvedBank = resolveBankFromConnectorName(
+    institutionHints,
     preferredBankCode,
   )
-
-  const accountsResponse = await pluggyRequest<{
-    results: PluggyAccountResponse[]
-  }>(`/accounts?itemId=${encodeURIComponent(itemId)}`)
-
-  const investmentsResponse = await pluggyRequest<{
-    results: PluggyInvestmentResponse[]
-  }>(`/investments?itemId=${encodeURIComponent(itemId)}`)
 
   const accounts: NormalizedBankAccount[] = []
   const creditCards: NormalizedCreditCard[] = []
@@ -413,6 +408,8 @@ export async function fetchRealPluggySnapshot(
   const today = toIsoDateOnly(new Date())
 
   for (const acc of accountsResponse.results) {
+    const cleanAccName = (acc.name || '').trim()
+
     if (acc.type === 'CREDIT') {
       const totalLimit =
         acc.creditData?.creditLimit != null
@@ -428,11 +425,20 @@ export async function fetchRealPluggySnapshot(
           ? Math.max(0, totalLimit - availableLimit)
           : invoiceCents
 
+      const cardTitle =
+        cleanAccName &&
+        cleanAccName.toLowerCase() !==
+          resolvedBank.name.toLowerCase()
+          ? `Cartão ${cleanAccName} (${resolvedBank.shortName})`
+          : `Cartão ${resolvedBank.name}`
+
       creditCards.push({
         externalId: acc.id,
-        nickname: acc.name || `Cartão ${resolvedBank.name}`,
+        nickname: cardTitle,
         cardType: 'credit',
-        category: mapCardCategory(acc.creditData?.level),
+        category: mapCardCategory(
+          acc.creditData?.level ?? cleanAccName,
+        ),
         kind: 'physical',
         totalLimitInCents: totalLimit,
         usedLimitInCents: usedLimit,
@@ -453,10 +459,15 @@ export async function fetchRealPluggySnapshot(
             ? 'payment'
             : 'checking'
 
+      const labelSuffix =
+        accountType === 'savings'
+          ? 'Poupança'
+          : 'Conta Principal'
+
       accounts.push({
         externalId: acc.id,
         accountType,
-        nickname: acc.name || `Conta ${resolvedBank.name}`,
+        nickname: `${labelSuffix} ${resolvedBank.shortName}`,
         currencyCode: acc.currencyCode || 'BRL',
         currentBalanceInCents: toCents(acc.balance),
         referenceDate: today,
@@ -466,12 +477,14 @@ export async function fetchRealPluggySnapshot(
     const txResponse = await pluggyRequest<{
       results: PluggyTransactionResponse[]
     }>(
-      `/transactions?accountId=${encodeURIComponent(acc.id)}&pageSize=200`,
-    )
+      `/v2/transactions?accountId=${encodeURIComponent(acc.id)}`,
+    ).catch(() => ({ results: [] }))
 
-    for (const tx of txResponse.results) {
+    // Mantemos as 80 transações mais recentes por conta para sincronização rápida
+    const recentResults = txResponse.results.slice(0, 80)
+
+    for (const tx of recentResults) {
       const isCreditAccount = acc.type === 'CREDIT'
-      // On CREDIT accounts, positive amounts in Pluggy are purchases (EXPENSE); on BANK accounts, CREDIT type / positive is INCOME
       const isExpense = isCreditAccount
         ? tx.type === 'DEBIT' || tx.amount > 0
         : tx.type === 'DEBIT' || tx.amount < 0
@@ -483,7 +496,9 @@ export async function fetchRealPluggySnapshot(
         cardExternalId:
           acc.type === 'CREDIT' ? acc.id : undefined,
         direction: isExpense ? 'EXPENSE' : 'INCOME',
-        description: tx.description || 'Movimentação',
+        description: (
+          tx.description || 'Movimentação'
+        ).trim(),
         category: tx.category || 'other',
         amountInCents: Math.abs(toCents(tx.amount)),
         occurredOn: toIsoDateOnly(tx.date),

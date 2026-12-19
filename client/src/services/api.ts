@@ -134,6 +134,7 @@ export interface AuthResponse {
 export interface OpenFinanceStatusResponse {
   pluggyConfigured: boolean
   mode: 'PLUGGY_LIVE' | 'LOCAL_SIMULATOR'
+  passportAvailableBanks?: string[]
   maxBanks: number
   connectedCount: number
   remainingSlots: number
@@ -263,6 +264,15 @@ export const openFinanceApi = {
       `/open-finance/connections/${encodeURIComponent(bankCode)}/sync`,
       { method: 'POST' },
     )
+  },
+
+  syncPassportBanks(): Promise<{
+    syncedCount: number
+    results: SyncedBankApiResult[]
+  }> {
+    return apiRequest('/open-finance/passport/sync', {
+      method: 'POST',
+    })
   },
 
   disconnectBank(

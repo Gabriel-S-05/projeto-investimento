@@ -104,19 +104,12 @@ export function AuthProvider({
 
       setSessionToken(response.token)
 
-      // Check Open Finance mode: in LOCAL_SIMULATOR, auto-sync the selected banks immediately so the dashboard opens populated!
+      // Sincroniza os bancos selecionados no cadastro (usa dados reais do Pluggy Passport se configurados, ou simulador local)
       try {
-        const status = await openFinanceApi.getStatus()
-        if (
-          status.mode === 'LOCAL_SIMULATOR' &&
-          input.banks.length > 0
-        ) {
-          for (const bankCode of input.banks) {
-            await openFinanceApi.connectBank({
-              bankCode,
-              simulate: true,
-            })
-          }
+        for (const bankCode of input.banks) {
+          await openFinanceApi.connectBank({
+            bankCode,
+          })
         }
       } catch {
         // Non-blocking: user can also trigger sync manually on BanksPage

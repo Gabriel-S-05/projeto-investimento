@@ -30,6 +30,7 @@ interface AddBankModalProps {
   isConnecting?: boolean
   onClose: () => void
   onAddBanks: (bankIds: string[]) => void
+  onConnectByItemId?: (itemId: string) => void
 }
 
 const bankSelectStyles: StylesConfig<
@@ -164,6 +165,7 @@ export function AddBankModal({
   isConnecting = false,
   onClose,
   onAddBanks,
+  onConnectByItemId,
 }: AddBankModalProps) {
   const titleId = useId()
   const descriptionId = useId()
@@ -171,6 +173,7 @@ export function AddBankModal({
   const [selectedBanks, setSelectedBanks] = useState<
     BankOption[]
   >([])
+  const [customItemId, setCustomItemId] = useState('')
 
   const availableBankOptions = useMemo(
     () => availableBanks,
@@ -201,6 +204,7 @@ export function AddBankModal({
   useEffect(() => {
     if (!isOpen) {
       setSelectedBanks([])
+      setCustomItemId('')
     }
   }, [isOpen])
 
@@ -208,10 +212,7 @@ export function AddBankModal({
     return null
   }
 
-  const effectiveAllowed =
-    openFinanceMode === 'PLUGGY_LIVE'
-      ? Math.min(1, remainingSlots)
-      : remainingSlots
+  const effectiveAllowed = remainingSlots
 
   function handleSelectionChange(
     options: MultiValue<BankOption>,
@@ -222,7 +223,19 @@ export function AddBankModal({
   }
 
   function handleAdd(): void {
-    if (selectedBanks.length === 0 || remainingSlots <= 0) {
+    if (remainingSlots <= 0) {
+      return
+    }
+
+    if (customItemId.trim() && onConnectByItemId) {
+      onConnectByItemId(customItemId.trim())
+      setCustomItemId('')
+      setSelectedBanks([])
+      onClose()
+      return
+    }
+
+    if (selectedBanks.length === 0) {
       return
     }
 
@@ -349,9 +362,41 @@ export function AddBankModal({
 
               <p className={styles.helperText}>
                 {openFinanceMode === 'PLUGGY_LIVE'
-                  ? 'Ao confirmar, o widget oficial do Pluggy Connect abrirá para autorizar o Open Finance no seu banco.'
+                  ? 'Seus bancos autorizados no Pluggy Passport são sincronizados direto da API real da Pluggy.'
                   : 'Modo Simulador Dev ativo: ao conectar, saldos, cartões, faturas, parcelas e investimentos serão sincronizados automaticamente no SQL Server.'}
               </p>
+
+              {openFinanceMode === 'PLUGGY_LIVE' &&
+              onConnectByItemId ? (
+                <div style={{ marginTop: 14 }}>
+                  <label
+                    className={styles.label}
+                    htmlFor="pluggy-item-id"
+                  >
+                    Ou cole um novo itemId do Pluggy Passport
+                  </label>
+                  <input
+                    id="pluggy-item-id"
+                    type="text"
+                    value={customItemId}
+                    onChange={(e) =>
+                      setCustomItemId(e.target.value)
+                    }
+                    placeholder="Ex: 5a61c992-7fa8-4c31-9641-ba1e74071307"
+                    style={{
+                      width: '100%',
+                      minHeight: 44,
+                      marginTop: 6,
+                      padding: '0 12px',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--color-border)',
+                      background: 'var(--color-surface)',
+                      color: 'var(--color-text)',
+                      fontSize: '0.88rem',
+                    }}
+                  />
+                </div>
+              ) : null}
 
               {selectedBanks.length > 0 ? (
                 <p
@@ -398,7 +443,8 @@ export function AddBankModal({
               type="button"
               isLoading={isConnecting}
               disabled={
-                selectedBanks.length === 0 ||
+                (selectedBanks.length === 0 &&
+                  !customItemId.trim()) ||
                 availableBankOptions.length === 0
               }
               onClick={handleAdd}

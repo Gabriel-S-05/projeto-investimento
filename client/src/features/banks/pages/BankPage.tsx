@@ -6,6 +6,7 @@ import {
   Lock,
   LogOut,
   Plus,
+  RefreshCw,
   ShieldCheck,
   WalletCards,
 } from 'lucide-react'
@@ -40,7 +41,10 @@ export function BanksPage() {
   const {
     overview,
     openFinanceMode,
+    passportAvailableBanks,
     syncingBankCode,
+    syncPassportWallet,
+    connectByItemId,
   } = useFinanceData()
   const { getAccountDetails } = useBankDetails()
 
@@ -144,6 +148,24 @@ export function BanksPage() {
         </div>
 
         <div className={styles.topActions}>
+          {openFinanceMode === 'PLUGGY_LIVE' &&
+          passportAvailableBanks.length > 0 ? (
+            <Button
+              type="button"
+              variant="secondary"
+              isLoading={syncingBankCode === 'passport'}
+              onClick={() => {
+                void syncPassportWallet()
+              }}
+            >
+              <RefreshCw
+                size={16}
+                aria-hidden="true"
+              />
+              Sincronizar Pluggy Passport
+            </Button>
+          ) : null}
+
           <Button
             type="button"
             variant="ghost"
@@ -289,16 +311,49 @@ export function BanksPage() {
             saldos, cartões, parcelas e investimentos.
           </p>
 
-          <Button
-            type="button"
-            onClick={openAddBankModal}
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 12,
+              justifyContent: 'center',
+            }}
           >
-            <Plus
-              size={18}
-              aria-hidden="true"
-            />
-            Conectar primeiro banco
-          </Button>
+            {openFinanceMode === 'PLUGGY_LIVE' &&
+            passportAvailableBanks.length > 0 ? (
+              <Button
+                type="button"
+                isLoading={syncingBankCode === 'passport'}
+                onClick={() => {
+                  void syncPassportWallet()
+                }}
+              >
+                <RefreshCw
+                  size={18}
+                  aria-hidden="true"
+                />
+                Importar meus {passportAvailableBanks.length}{' '}
+                bancos do Pluggy Passport
+              </Button>
+            ) : null}
+
+            <Button
+              type="button"
+              variant={
+                openFinanceMode === 'PLUGGY_LIVE' &&
+                passportAvailableBanks.length > 0
+                  ? 'secondary'
+                  : 'primary'
+              }
+              onClick={openAddBankModal}
+            >
+              <Plus
+                size={18}
+                aria-hidden="true"
+              />
+              Escolher banco manualmente
+            </Button>
+          </div>
         </section>
       ) : (
         <section
@@ -388,6 +443,9 @@ export function BanksPage() {
         isConnecting={Boolean(syncingBankCode)}
         onClose={closeAddBankModal}
         onAddBanks={handleAddBanks}
+        onConnectByItemId={(itemId) => {
+          void connectByItemId(itemId)
+        }}
       />
 
       <RemoveBankModal

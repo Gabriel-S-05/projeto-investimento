@@ -210,6 +210,42 @@ export async function persistOpenFinanceSnapshot(
     )
   }
 
+  // Se a conexão passou a usar dados reais da Pluggy, remove eventuais registros antigos do modo simulador
+  if (snapshot.provider === 'PLUGGY') {
+    await pool
+      .request()
+      .input(
+        'connectionId',
+        sql.UniqueIdentifier,
+        connectionId,
+      )
+      .query(`
+        DELETE FROM dbo.installment_purchases
+        WHERE bank_connection_id = @connectionId
+          AND pluggy_transaction_id LIKE 'sim_%';
+
+        DELETE FROM dbo.transactions
+        WHERE bank_connection_id = @connectionId
+          AND pluggy_transaction_id LIKE 'sim_%';
+
+        DELETE FROM dbo.income_sources
+        WHERE bank_connection_id = @connectionId
+          AND pluggy_transaction_id LIKE 'sim_%';
+
+        DELETE FROM dbo.investments
+        WHERE bank_connection_id = @connectionId
+          AND pluggy_investment_id LIKE 'sim_%';
+
+        DELETE FROM dbo.credit_cards
+        WHERE bank_connection_id = @connectionId
+          AND pluggy_account_id LIKE 'sim_%';
+
+        DELETE FROM dbo.bank_accounts
+        WHERE bank_connection_id = @connectionId
+          AND pluggy_account_id LIKE 'sim_%';
+      `)
+  }
+
   // 2. Upsert bank_accounts
   const accountIdByExternalId = new Map<string, string>()
 
