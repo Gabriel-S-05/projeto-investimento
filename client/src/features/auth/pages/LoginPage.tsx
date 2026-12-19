@@ -2,14 +2,16 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, LogIn } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 
 import { Button } from '../../../components/ui/Button/IndexButton'
+import { PasswordField } from '../../../components/ui/PasswordField/PasswordField'
 import { TextField } from '../../../components/ui/TextField/IndexTextField'
 import { AuthLayout } from '../../../layouts/AuthLayout/AuthLayout'
-import { PasswordField } from '../../../components/ui/PasswordField/PasswordField'
 import { routePaths } from '../../../routes/route-paths'
+import { ApiError } from '../../../services/api'
+import { useAuth } from '../context/AuthContext'
 
 import styles from './AuthPages.module.css'
 
@@ -17,7 +19,7 @@ const loginSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(3, 'Informe pelo menos 3 caracteres.'),
+    .min(3, 'Informe seu usuário ou e-mail.'),
 
   password: z
     .string()
@@ -27,15 +29,14 @@ const loginSchema = z.object({
 type LoginFormData = z.infer<typeof loginSchema>
 
 export function LoginPage() {
-  const [message, setMessage] = useState('')
+  const navigate = useNavigate()
+  const { login } = useAuth()
+  const [serverError, setServerError] = useState('')
 
   const {
     register,
     handleSubmit,
-    formState: {
-      errors,
-      isSubmitting,
-    },
+    formState: { errors, isSubmitting },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -47,17 +48,20 @@ export function LoginPage() {
   async function handleLogin(
     data: LoginFormData,
   ): Promise<void> {
-    await new Promise((resolve) => {
-      window.setTimeout(resolve, 400)
-    })
+    setServerError('')
 
-    console.log('Login apenas visual:', {
-      username: data.username,
-    })
-
-    setMessage(
-      'Frontend validado. A autenticação com o servidor será implementada na próxima etapa.',
-    )
+    try {
+      await login(data.username, data.password)
+      navigate(routePaths.banks, { replace: true })
+    } catch (error) {
+      if (error instanceof ApiError) {
+        setServerError(error.message)
+      } else {
+        setServerError(
+          'Não foi possível conectar ao servidor. Verifique se o backend está rodando.',
+        )
+      }
+    }
   }
 
   return (
@@ -66,7 +70,8 @@ export function LoginPage() {
         <h2>Boas-vindas de volta</h2>
 
         <p>
-          Entre para acompanhar sua organização financeira.
+          Entre para acompanhar seus bancos conectados via
+          Open Finance e sua organização financeira.
         </p>
       </header>
 
@@ -76,9 +81,9 @@ export function LoginPage() {
         noValidate
       >
         <TextField
-          label="Nome de usuário"
+          label="Usuário ou e-mail"
           autoComplete="username"
-          placeholder="Digite seu usuário"
+          placeholder="Digite seu usuário ou e-mail"
           error={errors.username?.message}
           {...register('username')}
         />
@@ -91,21 +96,12 @@ export function LoginPage() {
           {...register('password')}
         />
 
-        <div className={styles.passwordRow}>
-          <button
-            type="button"
-            className={styles.textButton}
-          >
-            Esqueci minha senha
-          </button>
-        </div>
-
-        {message ? (
+        {serverError ? (
           <div
-            className={styles.success}
-            role="status"
+            className={styles.errorAlert}
+            role="alert"
           >
-            {message}
+            {serverError}
           </div>
         ) : null}
 
@@ -122,9 +118,7 @@ export function LoginPage() {
         </Button>
       </form>
 
-      <div className={styles.divider}>
-        ou
-      </div>
+      <div className={styles.divider}>ou</div>
 
       <Link to={routePaths.register}>
         <Button
@@ -141,7 +135,8 @@ export function LoginPage() {
       </Link>
 
       <p className={styles.securityNote}>
-        Nunca solicitaremos a senha da sua conta bancária.
+        Conexão segura via Open Finance (máximo de 5
+        instituições). Nunca solicitamos sua senha bancária.
       </p>
     </AuthLayout>
   )
