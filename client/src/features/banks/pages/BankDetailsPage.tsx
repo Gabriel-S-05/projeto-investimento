@@ -1,6 +1,7 @@
 import {
   useCallback,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
 import {
@@ -45,11 +46,16 @@ import { useInstallments } from '../../installments/context/InstallmentsContext'
 import type { InstallmentFormValues, InstallmentPurchase } from '../../installments/types/installment'
 import { InvestmentForm } from '../../investments/components/InvestmentForm/IndexInvestForm'
 import { useInvestments } from '../../investments/context/InvestmentsContext'
-import type { InvestmentFormValues } from '../../investments/types/investment'
+import {
+  investmentCategories,
+  type InvestmentFormValues,
+} from '../../investments/types/investment'
 import { AddBalanceModal } from '../components/AddBalanceModal/IndexAddBalanceModal'
 import { BankCard } from '../components/BankCard/IndexBankCard'
 import { useBankDetails } from '../context/BankDetailsContext'
 import { useBanks } from '../context/BanksContext'
+import { bankIcons } from '../data/bank-icons'
+import { getBankTheme } from '../data/bank-themes'
 import type { BankAccountDetails } from '../types/bank-details'
 
 import styles from './BankDetailsPage.module.css'
@@ -846,9 +852,31 @@ export function BankDetailsPage() {
   }
 
   const isSyncingThisBank = syncingBankCode === bankId
+  const bankTheme = getBankTheme(bank.value)
+  const BankLogoIcon = bankIcons[bank.value]
+
+  const bankPageStyle = {
+    '--color-primary-50': bankTheme.page.primary50,
+    '--color-primary-100': bankTheme.page.primary100,
+    '--color-primary-200': bankTheme.page.primary200,
+    '--color-primary-500': bankTheme.page.primary500,
+    '--color-primary-600': bankTheme.page.primary600,
+    '--color-primary-700': bankTheme.page.primary700,
+    '--color-primary-800': bankTheme.page.primary800,
+    '--color-primary-900': bankTheme.page.primary900,
+    '--button-primary-shadow': bankTheme.page.buttonShadow,
+    '--bank-aura-top': bankTheme.page.pageAuraTopRight,
+    '--bank-aura-bottom': bankTheme.page.pageAuraBottomLeft,
+    '--bank-banner-surface': bankTheme.page.bannerSurface,
+    '--bank-banner-border': bankTheme.page.bannerBorder,
+    '--bank-banner-ribbon': bankTheme.page.bannerRibbon,
+  } as CSSProperties
 
   return (
-    <main className={styles.page}>
+    <main
+      className={styles.page}
+      style={bankPageStyle}
+    >
       <div className={styles.container}>
         <Link
           to={routePaths.banks}
@@ -862,38 +890,54 @@ export function BankDetailsPage() {
           Voltar para meus bancos
         </Link>
 
-        <header className={styles.header}>
-          <div>
-            <span className={styles.eyebrow}>
-              Detalhes da instituição • Open Finance
-            </span>
-
-            <h1>
-              {bank.label}
-            </h1>
-
-            <p>
-              Acompanhe o saldo, os recebimentos, os cartões,
-              as parcelas e os investimentos sincronizados com
-              o SQL Server nesta instituição.
-            </p>
-          </div>
-
-          <Button
-            type="button"
-            variant="secondary"
-            isLoading={isSyncingThisBank}
-            onClick={() => {
-              void syncBank(bankId)
-            }}
-          >
-            <RefreshCw
-              size={17}
+        <div className={styles.bankBanner}>
+          {BankLogoIcon ? (
+            <BankLogoIcon
+              className={styles.bannerWatermark}
+              size={140}
               aria-hidden="true"
             />
-            Sincronizar Open Finance
-          </Button>
-        </header>
+          ) : null}
+
+          <header className={styles.header}>
+            <div>
+              <span className={styles.identityPill}>
+                {BankLogoIcon ? (
+                  <BankLogoIcon
+                    size={15}
+                    aria-hidden="true"
+                  />
+                ) : null}
+                {bankTheme.page.identityLabel}
+              </span>
+
+              <h1>
+                {bank.label}
+              </h1>
+
+              <p>
+                Acompanhe o saldo, os recebimentos, os cartões,
+                as parcelas e os investimentos sincronizados com
+                o SQL Server nesta instituição.
+              </p>
+            </div>
+
+            <Button
+              type="button"
+              variant="primary"
+              isLoading={isSyncingThisBank}
+              onClick={() => {
+                void syncBank(bankId)
+              }}
+            >
+              <RefreshCw
+                size={17}
+                aria-hidden="true"
+              />
+              Sincronizar Open Finance
+            </Button>
+          </header>
+        </div>
 
         <section className={styles.hero}>
           <div className={styles.bankCardWrapper}>
@@ -1187,6 +1231,82 @@ export function BankDetailsPage() {
             handleAdvanceInstallment
           }
         />
+
+        {investments.length > 0 ? (
+          <section
+            className={styles.investmentsSection}
+            aria-labelledby="bank-investments-title"
+          >
+            <div className={styles.investmentsHeader}>
+              <div>
+                <span className={styles.eyebrow}>
+                  Patrimônio aplicado
+                </span>
+                <h2 id="bank-investments-title">
+                  Investimentos em {bank.label}
+                </h2>
+              </div>
+
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={openInvestmentForm}
+              >
+                <Plus
+                  size={17}
+                  aria-hidden="true"
+                />
+                Novo investimento
+              </Button>
+            </div>
+
+            <div className={styles.investmentsGrid}>
+              {investments.map((inv) => {
+                const catLabel =
+                  investmentCategories.find(
+                    (c) => c.value === inv.category,
+                  )?.label ?? inv.category
+
+                return (
+                  <article
+                    key={inv.id}
+                    className={styles.investmentCard}
+                  >
+                    <span
+                      className={styles.investmentCategory}
+                    >
+                      {catLabel}
+                    </span>
+
+                    <h3>{inv.name}</h3>
+
+                    <div
+                      className={styles.investmentMetrics}
+                    >
+                      <div>
+                        <span>Valor aplicado</span>
+                        <strong>
+                          {formatCurrency(
+                            inv.investedAmountInCents,
+                          )}
+                        </strong>
+                      </div>
+
+                      <div style={{ textAlign: 'right' }}>
+                        <span>Saldo atual</span>
+                        <strong>
+                          {formatCurrency(
+                            inv.currentAmountInCents,
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+        ) : null}
 
         <aside className={styles.securityNotice}>
           <WalletCards

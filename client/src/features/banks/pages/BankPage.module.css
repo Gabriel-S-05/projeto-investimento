@@ -62,11 +62,22 @@
 }
 
 .kpiCard {
-  padding: 18px 20px;
-  background: var(--color-surface);
+  padding: 20px 22px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(10px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 10px 26px rgba(19, 51, 59, 0.06);
+  box-shadow: 0 12px 30px rgba(16, 42, 56, 0.05);
+  transition:
+    transform var(--transition-fast),
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.kpiCard:hover {
+  border-color: var(--color-primary-200);
+  box-shadow: 0 16px 36px rgba(16, 42, 56, 0.08);
+  transform: translateY(-2px);
 }
 
 .kpiLabel {

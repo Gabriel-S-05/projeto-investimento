@@ -33,7 +33,7 @@
   color: var(--color-text-on-primary);
   background: var(--color-primary-600);
   box-shadow:
-    0 10px 22px rgba(20, 137, 116, 0.22);
+    0 10px 22px var(--button-primary-shadow, rgba(20, 137, 116, 0.22));
 }
 
 .primary:hover:not(:disabled) {

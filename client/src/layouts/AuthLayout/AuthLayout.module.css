@@ -2,8 +2,8 @@
   display: grid;
   min-height: 100vh;
   grid-template-columns:
-    minmax(360px, 0.9fr)
-    minmax(480px, 1.1fr);
+    minmax(360px, 0.92fr)
+    minmax(480px, 1.08fr);
 }
 
 .presentation {
@@ -13,34 +13,40 @@
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
-  padding: 42px;
-  color: #ffffff;
+  padding: 44px;
+  color: #0e3730;
+  border-right: 1px solid rgba(28, 168, 130, 0.16);
   background:
     radial-gradient(
-      circle at 15% 15%,
-      rgba(80, 224, 186, 0.28),
-      transparent 32%
+      circle at 14% 16%,
+      rgba(45, 212, 191, 0.24),
+      transparent 38%
     ),
     radial-gradient(
-      circle at 85% 78%,
-      rgba(35, 174, 145, 0.25),
-      transparent 28%
+      circle at 86% 80%,
+      rgba(56, 189, 248, 0.2),
+      transparent 36%
     ),
     linear-gradient(
-      145deg,
-      #0b292b 0%,
-      #103b3a 52%,
-      #0c2428 100%
+      150deg,
+      #ecfdf7 0%,
+      #dff8ef 48%,
+      #eaf6ff 100%
     );
 }
 
 .presentation::after {
   position: absolute;
-  right: -100px;
-  bottom: -120px;
+  right: -90px;
+  bottom: -110px;
   width: 360px;
   height: 360px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(16, 111, 87, 0.1);
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.55),
+    transparent 70%
+  );
   border-radius: 50%;
   content: "";
 }
@@ -50,7 +56,7 @@
   display: inline-flex;
   align-items: center;
   gap: 11px;
-  font-size: 1.04rem;
+  font-size: 1.06rem;
   font-weight: 800;
   letter-spacing: -0.02em;
 }
@@ -58,6 +64,7 @@
 .brand {
   position: relative;
   z-index: 1;
+  color: #0d3b32;
 }
 
 .brandIcon {
@@ -65,8 +72,13 @@
   width: 42px;
   height: 42px;
   place-items: center;
-  color: #062824;
-  background: #6de4c3;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    #1ca882 0%,
+    #106f57 100%
+  );
+  box-shadow: 0 10px 22px rgba(19, 138, 107, 0.25);
   border-radius: 13px;
 }
 
@@ -79,11 +91,12 @@
 .eyebrow {
   display: inline-flex;
   margin-bottom: 20px;
-  padding: 7px 12px;
-  color: #9aecd4;
-  background: rgba(109, 228, 195, 0.1);
-  border: 1px solid rgba(109, 228, 195, 0.18);
+  padding: 7px 13px;
+  color: #0f6852;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(28, 168, 130, 0.24);
   border-radius: var(--radius-pill);
+  backdrop-filter: blur(8px);
   font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -93,15 +106,16 @@
 .presentation h1 {
   max-width: 510px;
   margin: 0;
-  font-size: clamp(2.3rem, 4vw, 4.5rem);
-  line-height: 1.02;
+  color: #0c2e28;
+  font-size: clamp(2.3rem, 4vw, 4.3rem);
+  line-height: 1.03;
   letter-spacing: -0.055em;
 }
 
 .presentationContent > p {
   max-width: 500px;
   margin: 22px 0 0;
-  color: rgba(255, 255, 255, 0.72);
+  color: #2f5b53;
   font-size: 1.03rem;
   line-height: 1.7;
 }
@@ -116,22 +130,28 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  color: rgba(255, 255, 255, 0.88);
-  font-size: 0.92rem;
+  padding: 10px 14px;
+  width: fit-content;
+  color: #12453b;
+  background: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(28, 168, 130, 0.16);
+  border-radius: var(--radius-md);
+  backdrop-filter: blur(6px);
+  font-size: 0.91rem;
   font-weight: 600;
 }
 
 .benefit svg {
   flex: 0 0 auto;
-  color: #6de4c3;
+  color: #138a6b;
 }
 
 .presentationFooter {
   position: relative;
   z-index: 1;
   margin: 0;
-  color: rgba(255, 255, 255, 0.48);
-  font-size: 0.78rem;
+  color: #4f7770;
+  font-size: 0.79rem;
 }
 
 .formArea {
@@ -139,20 +159,15 @@
   min-height: 100vh;
   place-items: center;
   padding: 40px;
-  background:
-    radial-gradient(
-      circle at 100% 0%,
-      rgba(32, 170, 140, 0.09),
-      transparent 32%
-    ),
-    var(--color-background);
+  background: transparent;
 }
 
 .card {
   width: min(100%, 470px);
   padding: 40px;
-  background: var(--color-surface);
-  border: 1px solid rgba(206, 220, 224, 0.8);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
 }

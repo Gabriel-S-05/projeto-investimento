@@ -1,30 +1,35 @@
 :root {
+  color-scheme: light;
+
   --color-primary-50: #eefcf7;
-  --color-primary-100: #d7f8ea;
-  --color-primary-200: #b2efd7;
-  --color-primary-300: #7ddec0;
-  --color-primary-400: #46c6a5;
-  --color-primary-500: #20aa8c;
-  --color-primary-600: #148974;
-  --color-primary-700: #126e60;
-  --color-primary-800: #12584e;
-  --color-primary-900: #104940;
+  --color-primary-100: #d5f7e8;
+  --color-primary-200: #aeeed4;
+  --color-primary-300: #77ddb9;
+  --color-primary-400: #42c59c;
+  --color-primary-500: #1ca882;
+  --color-primary-600: #138a6b;
+  --color-primary-700: #106f57;
+  --color-primary-800: #105847;
+  --color-primary-900: #0e473a;
+
+  --button-primary-shadow: rgba(19, 138, 107, 0.22);
 
   --color-surface: #ffffff;
-  --color-background: #f4f7f8;
-  --color-background-dark: #0e1f23;
-  --color-border: #dce5e8;
-  --color-border-strong: #c5d1d5;
+  --color-surface-elevated: rgba(255, 255, 255, 0.88);
+  --color-background: #f7fafc;
+  --color-background-subtle: #f1f6f9;
+  --color-border: #e1eaf0;
+  --color-border-strong: #cbd9e2;
 
-  --color-text: #152a30;
-  --color-text-secondary: #597077;
-  --color-text-muted: #829398;
+  --color-text: #10252b;
+  --color-text-secondary: #4f6770;
+  --color-text-muted: #7b9098;
   --color-text-on-primary: #ffffff;
 
   --color-danger: #c7384f;
   --color-danger-soft: #fff0f2;
-  --color-success: #187b61;
-  --color-success-soft: #eaf9f4;
+  --color-success: #157f61;
+  --color-success-soft: #eafaf4;
 
   --font-family:
     Inter,
@@ -41,7 +46,8 @@
   --radius-pill: 999px;
 
   --shadow-card:
-    0 24px 70px rgba(19, 51, 59, 0.14);
+    0 20px 55px rgba(16, 42, 56, 0.08);
 
-  --transition-fast: 160ms ease;
+  --transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-spring: 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -1,4 +1,8 @@
-import type { CSSProperties } from 'react'
+import {
+  useRef,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react'
 import {
   ArrowRight,
   Trash2,
@@ -41,6 +45,7 @@ export function BankCard({
   onViewDetails,
   onRequestRemove,
 }: BankCardProps) {
+  const cardRef = useRef<HTMLDivElement | null>(null)
   const theme = getBankTheme(bank.value)
   const BankIcon = bankIcons[bank.value]
 
@@ -62,7 +67,10 @@ export function BankCard({
   const shouldShowActions =
     showStatus || shouldShowDetailsAction
 
-  function handleRemove(): void {
+  function handleRemove(
+    event: MouseEvent<HTMLButtonElement>,
+  ): void {
+    event.stopPropagation()
     onRequestRemove?.(bank)
   }
 
@@ -70,12 +78,64 @@ export function BankCard({
     onViewDetails?.(bank)
   }
 
+  function handleMouseMove(
+    event: MouseEvent<HTMLDivElement>,
+  ): void {
+    const el = cardRef.current
+    if (!el) return
+
+    const rect = el.getBoundingClientRect()
+    const px = (event.clientX - rect.left) / rect.width
+    const py = (event.clientY - rect.top) / rect.height
+
+    // Suave inclinação 3D entre -6.5deg e +6.5deg
+    const rotateY = ((px - 0.5) * 13).toFixed(2)
+    const rotateX = ((0.5 - py) * 11).toFixed(2)
+    const glareX = `${(px * 100).toFixed(1)}%`
+    const glareY = `${(py * 100).toFixed(1)}%`
+
+    el.style.setProperty('--rotate-x', `${rotateX}deg`)
+    el.style.setProperty('--rotate-y', `${rotateY}deg`)
+    el.style.setProperty('--glare-x', glareX)
+    el.style.setProperty('--glare-y', glareY)
+  }
+
+  function handleMouseLeave(): void {
+    const el = cardRef.current
+    if (!el) return
+
+    el.style.setProperty('--rotate-x', '0deg')
+    el.style.setProperty('--rotate-y', '0deg')
+    el.style.setProperty('--glare-x', '50%')
+    el.style.setProperty('--glare-y', '20%')
+  }
+
   return (
     <article className={styles.wrapper}>
       <div
-        className={styles.card}
+        ref={cardRef}
+        className={[
+          styles.card,
+          shouldShowDetailsAction
+            ? styles.cardInteractive
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         style={cardStyle}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        onClick={
+          shouldShowDetailsAction
+            ? handleViewDetails
+            : undefined
+        }
       >
+        <div
+          className={styles.glare}
+          aria-hidden="true"
+        />
+
         <div
           className={styles.glow}
           aria-hidden="true"
