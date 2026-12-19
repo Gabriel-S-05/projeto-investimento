@@ -2,11 +2,14 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
 
+import { financeApi } from '../../../services/api'
+import { useFinanceData } from '../../finance/context/FinanceDataContext'
 import type {
   InstallmentFormValues,
   InstallmentPurchase,
@@ -19,887 +22,366 @@ type InstallmentsByBankId = Record<
 >
 
 interface InstallmentsContextValue {
-  installmentsByBankId:
-    InstallmentsByBankId
-
-  getInstallments: (
-    bankId: string,
-  ) => InstallmentPurchase[]
-
+  installmentsByBankId: InstallmentsByBankId
+  getInstallments: (bankId: string) => InstallmentPurchase[]
   getInstallmentsByCard: (
     bankId: string,
     cardId: string,
   ) => InstallmentPurchase[]
-
   getInstallmentById: (
     bankId: string,
     installmentId: string,
   ) => InstallmentPurchase | null
-
   getActiveInstallments: (
     bankId: string,
   ) => InstallmentPurchase[]
-
-  getMonthlyCommitmentInCents: (
-    bankId: string,
-  ) => number
-
+  getMonthlyCommitmentInCents: (bankId: string) => number
   getMonthlyCommitmentByCardInCents: (
     bankId: string,
     cardId: string,
   ) => number
-
   addInstallment: (
     bankId: string,
     values: InstallmentFormValues,
   ) => InstallmentPurchase
-
   updateInstallment: (
     bankId: string,
     installmentId: string,
     values: InstallmentFormValues,
   ) => void
-
   updateInstallmentProgress: (
     bankId: string,
     installmentId: string,
     currentInstallment: number,
   ) => void
-
   updateInstallmentStatus: (
     bankId: string,
     installmentId: string,
     status: InstallmentStatus,
   ) => void
-
   removeInstallment: (
     bankId: string,
     installmentId: string,
   ) => void
-
   removeInstallmentsByCard: (
     bankId: string,
     cardId: string,
   ) => void
-
-  removeInstallmentsByBank: (
-    bankId: string,
-  ) => void
-}
-
-interface InstallmentsProviderProps {
-  children: ReactNode
+  removeInstallmentsByBank: (bankId: string) => void
 }
 
 const InstallmentsContext =
-  createContext<
-    InstallmentsContextValue | null
-  >(null)
-
-function createInstallmentId(): string {
-  if (
-    typeof crypto !== 'undefined' &&
-    typeof crypto.randomUUID ===
-      'function'
-  ) {
-    return crypto.randomUUID()
-  }
-
-  return [
-    'installment',
-    Date.now(),
-    Math.random()
-      .toString(16)
-      .slice(2),
-  ].join('-')
-}
-
-function normalizeMoneyValue(
-  value: number,
-): number {
-  if (!Number.isFinite(value)) {
-    return 0
-  }
-
-  return Math.max(
-    0,
-    Math.round(value),
-  )
-}
-
-function normalizeTotalInstallments(
-  value: number,
-): number {
-  if (!Number.isFinite(value)) {
-    return 2
-  }
-
-  return Math.min(
-    120,
-    Math.max(
-      2,
-      Math.round(value),
-    ),
-  )
-}
-
-function normalizeCurrentInstallment(
-  value: number,
-  totalInstallments: number,
-): number {
-  if (!Number.isFinite(value)) {
-    return 1
-  }
-
-  return Math.min(
-    totalInstallments,
-    Math.max(
-      1,
-      Math.round(value),
-    ),
-  )
-}
-
-function calculateInstallmentAmountInCents(
-  totalAmountInCents: number,
-  totalInstallments: number,
-): number {
-  if (totalInstallments <= 0) {
-    return 0
-  }
-
-  return Math.round(
-    totalAmountInCents /
-      totalInstallments,
-  )
-}
-
-function calculateStatus(
-  currentInstallment: number,
-  totalInstallments: number,
-): InstallmentStatus {
-  if (
-    currentInstallment >=
-    totalInstallments
-  ) {
-    return 'completed'
-  }
-
-  return 'active'
-}
+  createContext<InstallmentsContextValue | null>(null)
 
 export function InstallmentsProvider({
   children,
-}: InstallmentsProviderProps) {
-  const [
-    installmentsByBankId,
-    setInstallmentsByBankId,
-  ] = useState<
-    InstallmentsByBankId
-  >({})
+}: {
+  children: ReactNode
+}) {
+  const { overview, refreshFinanceData } = useFinanceData()
 
-  const getInstallments =
-    useCallback(
-      (
-        bankId: string,
-      ): InstallmentPurchase[] => {
-        return (
-          installmentsByBankId[
-            bankId
-          ] ?? []
-        )
-      },
-      [
-        installmentsByBankId,
-      ],
-    )
+  const [installmentsByBankId, setInstallmentsByBankId] =
+    useState<InstallmentsByBankId>({})
 
-  const getInstallmentsByCard =
-    useCallback(
-      (
-        bankId: string,
-        cardId: string,
-      ): InstallmentPurchase[] => {
-        const installments =
-          installmentsByBankId[
-            bankId
-          ] ?? []
+  useEffect(() => {
+    if (!overview) {
+      setInstallmentsByBankId({})
+      return
+    }
 
-        return installments.filter(
-          (installment) =>
-            installment.cardId ===
-            cardId,
-        )
-      },
-      [
-        installmentsByBankId,
-      ],
-    )
+    const grouped: InstallmentsByBankId = {}
+    for (const item of overview.installments) {
+      grouped[item.bankId] = [
+        ...(grouped[item.bankId] ?? []),
+        item,
+      ]
+    }
+    setInstallmentsByBankId(grouped)
+  }, [overview])
 
-  const getInstallmentById =
-    useCallback(
-      (
-        bankId: string,
-        installmentId: string,
-      ): InstallmentPurchase | null => {
-        const installments =
-          installmentsByBankId[
-            bankId
-          ] ?? []
+  const getInstallments = useCallback(
+    (bankId: string): InstallmentPurchase[] =>
+      installmentsByBankId[bankId] ?? [],
+    [installmentsByBankId],
+  )
 
-        return (
-          installments.find(
-            (installment) =>
-              installment.id ===
-              installmentId,
-          ) ?? null
-        )
-      },
-      [
-        installmentsByBankId,
-      ],
-    )
+  const getInstallmentsByCard = useCallback(
+    (
+      bankId: string,
+      cardId: string,
+    ): InstallmentPurchase[] =>
+      (installmentsByBankId[bankId] ?? []).filter(
+        (i) => i.cardId === cardId,
+      ),
+    [installmentsByBankId],
+  )
 
-  const getActiveInstallments =
-    useCallback(
-      (
-        bankId: string,
-      ): InstallmentPurchase[] => {
-        const installments =
-          installmentsByBankId[
-            bankId
-          ] ?? []
+  const getInstallmentById = useCallback(
+    (
+      bankId: string,
+      installmentId: string,
+    ): InstallmentPurchase | null =>
+      (installmentsByBankId[bankId] ?? []).find(
+        (i) => i.id === installmentId,
+      ) ?? null,
+    [installmentsByBankId],
+  )
 
-        return installments.filter(
-          (installment) =>
-            installment.status ===
-            'active',
-        )
-      },
-      [
-        installmentsByBankId,
-      ],
-    )
+  const getActiveInstallments = useCallback(
+    (bankId: string): InstallmentPurchase[] =>
+      (installmentsByBankId[bankId] ?? []).filter(
+        (i) => i.status === 'active',
+      ),
+    [installmentsByBankId],
+  )
 
-  const getMonthlyCommitmentInCents =
-    useCallback(
-      (
-        bankId: string,
-      ): number => {
-        const installments =
-          installmentsByBankId[
-            bankId
-          ] ?? []
+  const getMonthlyCommitmentInCents = useCallback(
+    (bankId: string): number =>
+      (installmentsByBankId[bankId] ?? []).reduce(
+        (sum, i) =>
+          i.status === 'active'
+            ? sum + i.installmentAmountInCents
+            : sum,
+        0,
+      ),
+    [installmentsByBankId],
+  )
 
-        return installments.reduce(
-          (
-            total,
-            installment,
-          ) => {
-            if (
-              installment.status !==
-              'active'
-            ) {
-              return total
-            }
+  const getMonthlyCommitmentByCardInCents = useCallback(
+    (bankId: string, cardId: string): number =>
+      (installmentsByBankId[bankId] ?? []).reduce(
+        (sum, i) =>
+          i.cardId === cardId && i.status === 'active'
+            ? sum + i.installmentAmountInCents
+            : sum,
+        0,
+      ),
+    [installmentsByBankId],
+  )
 
-            return (
-              total +
-              installment
-                .installmentAmountInCents
-            )
-          },
-          0,
-        )
-      },
-      [
-        installmentsByBankId,
-      ],
-    )
+  const addInstallment = useCallback(
+    (
+      bankId: string,
+      values: InstallmentFormValues,
+    ): InstallmentPurchase => {
+      const now = new Date().toISOString()
+      const totalInst = Math.max(
+        2,
+        Math.round(values.totalInstallments),
+      )
+      const currentInst = Math.min(
+        totalInst,
+        Math.max(1, Math.round(values.currentInstallment)),
+      )
+      const status: InstallmentStatus =
+        currentInst >= totalInst ? 'completed' : 'active'
 
-  const getMonthlyCommitmentByCardInCents =
-    useCallback(
-      (
-        bankId: string,
-        cardId: string,
-      ): number => {
-        const installments =
-          installmentsByBankId[
-            bankId
-          ] ?? []
+      const optimistic: InstallmentPurchase = {
+        id: crypto.randomUUID(),
+        bankId,
+        cardId: values.cardId,
+        description: values.description.trim(),
+        category: values.category,
+        status,
+        totalAmountInCents: values.totalAmountInCents,
+        installmentAmountInCents: Math.round(
+          values.totalAmountInCents / totalInst,
+        ),
+        totalInstallments: totalInst,
+        currentInstallment: currentInst,
+        purchaseDate: values.purchaseDate,
+        nextDueDate:
+          status === 'completed'
+            ? null
+            : values.nextDueDate,
+        createdAt: now,
+        updatedAt: now,
+      }
 
-        return installments.reduce(
-          (
-            total,
-            installment,
-          ) => {
-            const belongsToCard =
-              installment.cardId ===
-              cardId
+      setInstallmentsByBankId((current) => ({
+        ...current,
+        [bankId]: [...(current[bankId] ?? []), optimistic],
+      }))
 
-            const isActive =
-              installment.status ===
-              'active'
+      void financeApi
+        .createInstallment(bankId, {
+          ...values,
+          description: optimistic.description,
+          totalInstallments: totalInst,
+          currentInstallment: currentInst,
+        })
+        .then(() => refreshFinanceData())
 
-            if (
-              !belongsToCard ||
-              !isActive
-            ) {
-              return total
-            }
+      return optimistic
+    },
+    [refreshFinanceData],
+  )
 
-            return (
-              total +
-              installment
-                .installmentAmountInCents
-            )
-          },
-          0,
-        )
-      },
-      [
-        installmentsByBankId,
-      ],
-    )
+  const updateInstallment = useCallback(
+    (
+      bankId: string,
+      installmentId: string,
+      values: InstallmentFormValues,
+    ): void => {
+      setInstallmentsByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).map((item) =>
+          item.id === installmentId
+            ? {
+                ...item,
+                ...values,
+                updatedAt: new Date().toISOString(),
+              }
+            : item,
+        ),
+      }))
+    },
+    [],
+  )
 
-  const addInstallment =
-    useCallback(
-      (
-        bankId: string,
-        values:
-          InstallmentFormValues,
-      ): InstallmentPurchase => {
-        const totalAmountInCents =
-          normalizeMoneyValue(
-            values.totalAmountInCents,
-          )
-
-        const totalInstallments =
-          normalizeTotalInstallments(
-            values.totalInstallments,
-          )
-
-        const currentInstallment =
-          normalizeCurrentInstallment(
-            values.currentInstallment,
-            totalInstallments,
-          )
-
-        const currentDate =
-          new Date().toISOString()
-
-        const status =
-          calculateStatus(
-            currentInstallment,
-            totalInstallments,
-          )
-
-        const installment:
-          InstallmentPurchase = {
-            id:
-              createInstallmentId(),
-
-            bankId,
-
-            cardId:
-              values.cardId,
-
-            description:
-              values.description.trim(),
-
-            category:
-              values.category,
-
-            status,
-
-            totalAmountInCents,
-
-            installmentAmountInCents:
-              calculateInstallmentAmountInCents(
-                totalAmountInCents,
-                totalInstallments,
-              ),
-
-            totalInstallments,
-
-            currentInstallment,
-
-            purchaseDate:
-              values.purchaseDate,
-
-            nextDueDate:
-              status === 'completed'
-                ? null
-                : values.nextDueDate,
-
-            createdAt:
-              currentDate,
-
-            updatedAt:
-              currentDate,
+  const updateInstallmentProgress = useCallback(
+    (
+      bankId: string,
+      installmentId: string,
+      currentInstallment: number,
+    ): void => {
+      setInstallmentsByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).map((item) => {
+          if (item.id !== installmentId) {
+            return item
           }
 
-        setInstallmentsByBankId(
-          (currentInstallments) => ({
-            ...currentInstallments,
-            [bankId]:
-            [
-              ...(
-                currentInstallments[
-                  bankId
-                ] ?? []
-              ),
-              installment,
-            ],
-          }),
+          const nextCurrent = Math.min(
+            item.totalInstallments,
+            currentInstallment,
+          )
+          const nextStatus: InstallmentStatus =
+            nextCurrent >= item.totalInstallments
+              ? 'completed'
+              : 'active'
+
+          return {
+            ...item,
+            currentInstallment: nextCurrent,
+            status: nextStatus,
+            updatedAt: new Date().toISOString(),
+          }
+        }),
+      }))
+
+      void financeApi
+        .advanceInstallment(
+          bankId,
+          installmentId,
+          currentInstallment,
         )
+        .then(() => refreshFinanceData())
+    },
+    [refreshFinanceData],
+  )
 
-        return installment
-      },
-      [],
-    )
-
-  const updateInstallment =
-    useCallback(
-      (
-        bankId: string,
-        installmentId: string,
-        values:
-          InstallmentFormValues,
-      ): void => {
-        setInstallmentsByBankId(
-          (currentInstallments) => {
-            const bankInstallments =
-              currentInstallments[
-                bankId
-              ] ?? []
-
-            const totalAmountInCents =
-              normalizeMoneyValue(
-                values.totalAmountInCents,
-              )
-
-            const totalInstallments =
-              normalizeTotalInstallments(
-                values.totalInstallments,
-              )
-
-            const currentInstallment =
-              normalizeCurrentInstallment(
-                values.currentInstallment,
-                totalInstallments,
-              )
-
-            const status =
-              calculateStatus(
-                currentInstallment,
-                totalInstallments,
-              )
-
-            const updatedInstallments =
-              bankInstallments.map(
-                (installment) => {
-                  if (
-                    installment.id !==
-                    installmentId
-                  ) {
-                    return installment
-                  }
-
-                  return {
-                    ...installment,
-
-                    cardId:
-                      values.cardId,
-
-                    description:
-                      values.description
-                        .trim(),
-
-                    category:
-                      values.category,
-
-                    status,
-
-                    totalAmountInCents,
-
-                    installmentAmountInCents:
-                      calculateInstallmentAmountInCents(
-                        totalAmountInCents,
-                        totalInstallments,
-                      ),
-
-                    totalInstallments,
-
-                    currentInstallment,
-
-                    purchaseDate:
-                      values.purchaseDate,
-
-                    nextDueDate:
-                      status ===
-                      'completed'
-                        ? null
-                        : values.nextDueDate,
-
-                    updatedAt:
-                      new Date()
-                        .toISOString(),
-                  }
-                },
-              )
-
-            return {
-              ...currentInstallments,
-
-              [bankId]:updatedInstallments,
-            }
-          },
-        )
-      },
-      [],
-    )
-
-  const updateInstallmentProgress =
-    useCallback(
-      (
-        bankId: string,
-        installmentId: string,
-        currentInstallment: number,
-      ): void => {
-        setInstallmentsByBankId(
-          (currentInstallments) => {
-            const bankInstallments =
-              currentInstallments[
-                bankId
-              ] ?? []
-
-            const updatedInstallments =
-              bankInstallments.map(
-                (installment) => {
-                  if (
-                    installment.id !==
-                    installmentId
-                  ) {
-                    return installment
-                  }
-
-                  if (
-                    installment.status !==
-                    'active'
-                  ) {
-                    return installment
-                  }
-
-                  const normalizedProgress =
-                    normalizeCurrentInstallment(
-                      currentInstallment,
-                      installment
-                        .totalInstallments,
-                    )
-
-                  const status =
-                    calculateStatus(
-                      normalizedProgress,
-                      installment
-                        .totalInstallments,
-                    )
-
-                  return {
-                    ...installment,
-
-                    currentInstallment:
-                      normalizedProgress,
-
-                    status,
-
-                    nextDueDate:
-                      status ===
-                      'completed'
-                        ? null
-                        : installment
-                            .nextDueDate,
-
-                    updatedAt:
-                      new Date()
-                        .toISOString(),
-                  }
-                },
-              )
-
-            return {
-              ...currentInstallments,
-              [bankId]: updatedInstallments,
-            }
-          },
-        )
-      },
-      [],
-    )
-
-  const updateInstallmentStatus =
-    useCallback(
-      (
-        bankId: string,
-        installmentId: string,
-        status:
-          InstallmentStatus,
-      ): void => {
-        setInstallmentsByBankId(
-          (currentInstallments) => {
-            const bankInstallments =
-              currentInstallments[
-                bankId
-              ] ?? []
-
-            const updatedInstallments =
-              bankInstallments.map(
-                (installment) => {
-                  if (
-                    installment.id !==
-                    installmentId
-                  ) {
-                    return installment
-                  }
-
-                  const isCompleted =
-                    status ===
-                    'completed'
-
-                  return {
-                    ...installment,
-
-                    status,
-
-                    currentInstallment:
-                      isCompleted
-                        ? installment
-                            .totalInstallments
-                        : installment
-                            .currentInstallment,
-
-                    nextDueDate:
-                      status ===
-                      'active'
-                        ? installment
-                            .nextDueDate
-                        : null,
-
-                    updatedAt:
-                      new Date()
-                        .toISOString(),
-                  }
-                },
-              )
-
-            return {
-              ...currentInstallments,
-
-              [bankId]:updatedInstallments,
-            }
-          },
-        )
-      },
-      [],
-    )
-
-  const removeInstallment =
-    useCallback(
-      (
-        bankId: string,
-        installmentId: string,
-      ): void => {
-        setInstallmentsByBankId(
-          (currentInstallments) => {
-            const bankInstallments =
-              currentInstallments[
-                bankId
-              ]
-
-            if (!bankInstallments) {
-              return currentInstallments
-            }
-
-            const updatedInstallments =
-              bankInstallments.filter(
-                (installment) =>
-                  installment.id !==
-                  installmentId,
-              )
-
-            if (
-              updatedInstallments.length ===
-              bankInstallments.length
-            ) {
-              return currentInstallments
-            }
-
-            if (
-              updatedInstallments.length ===
-              0
-            ) {
-              const nextInstallments = {
-                ...currentInstallments,
+  const updateInstallmentStatus = useCallback(
+    (
+      bankId: string,
+      installmentId: string,
+      status: InstallmentStatus,
+    ): void => {
+      setInstallmentsByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).map((item) =>
+          item.id === installmentId
+            ? {
+                ...item,
+                status,
+                updatedAt: new Date().toISOString(),
               }
+            : item,
+        ),
+      }))
+    },
+    [],
+  )
 
-              delete nextInstallments[
-                bankId
-              ]
+  const removeInstallment = useCallback(
+    (bankId: string, installmentId: string): void => {
+      setInstallmentsByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).filter(
+          (i) => i.id !== installmentId,
+        ),
+      }))
+    },
+    [],
+  )
 
-              return nextInstallments
-            }
+  const removeInstallmentsByCard = useCallback(
+    (bankId: string, cardId: string): void => {
+      setInstallmentsByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).filter(
+          (i) => i.cardId !== cardId,
+        ),
+      }))
+    },
+    [],
+  )
 
-            return {
-              ...currentInstallments,
+  const removeInstallmentsByBank = useCallback(
+    (bankId: string): void => {
+      setInstallmentsByBankId((current) => {
+        const next = { ...current }
+        delete next[bankId]
+        return next
+      })
+    },
+    [],
+  )
 
-              [bankId]: updatedInstallments,
-            }
-          },
-        )
-      },
-      [],
-    )
-
-  const removeInstallmentsByCard =
-    useCallback(
-      (
-        bankId: string,
-        cardId: string,
-      ): void => {
-        setInstallmentsByBankId(
-          (currentInstallments) => {
-            const bankInstallments =
-              currentInstallments[
-                bankId
-              ]
-
-            if (!bankInstallments) {
-              return currentInstallments
-            }
-
-            const updatedInstallments =
-              bankInstallments.filter(
-                (installment) =>
-                  installment.cardId !==
-                  cardId,
-              )
-
-            if (
-              updatedInstallments.length ===
-              bankInstallments.length
-            ) {
-              return currentInstallments
-            }
-
-            if (
-              updatedInstallments.length ===
-              0
-            ) {
-              const nextInstallments = {
-                ...currentInstallments,
-              }
-
-              delete nextInstallments[
-                bankId
-              ]
-
-              return nextInstallments
-            }
-
-            return {
-              ...currentInstallments,
-
-              [bankId]:updatedInstallments,
-            }
-          },
-        )
-      },
-      [],
-    )
-
-  const removeInstallmentsByBank =
-    useCallback(
-      (
-        bankId: string,
-      ): void => {
-        setInstallmentsByBankId(
-          (currentInstallments) => {
-            if (
-              !currentInstallments[
-                bankId
-              ]
-            ) {
-              return currentInstallments
-            }
-
-            const nextInstallments = {
-              ...currentInstallments,
-            }
-
-            delete nextInstallments[
-              bankId
-            ]
-
-            return nextInstallments
-          },
-        )
-      },
-      [],
-    )
-
-  const contextValue =
-    useMemo<
-      InstallmentsContextValue
-    >(
-      () => ({
-        installmentsByBankId,
-        getInstallments,
-        getInstallmentsByCard,
-        getInstallmentById,
-        getActiveInstallments,
-        getMonthlyCommitmentInCents,
-        getMonthlyCommitmentByCardInCents,
-        addInstallment,
-        updateInstallment,
-        updateInstallmentProgress,
-        updateInstallmentStatus,
-        removeInstallment,
-        removeInstallmentsByCard,
-        removeInstallmentsByBank,
-      }),
-      [
-        installmentsByBankId,
-        getInstallments,
-        getInstallmentsByCard,
-        getInstallmentById,
-        getActiveInstallments,
-        getMonthlyCommitmentInCents,
-        getMonthlyCommitmentByCardInCents,
-        addInstallment,
-        updateInstallment,
-        updateInstallmentProgress,
-        updateInstallmentStatus,
-        removeInstallment,
-        removeInstallmentsByCard,
-        removeInstallmentsByBank,
-      ],
-    )
+  const contextValue = useMemo<InstallmentsContextValue>(
+    () => ({
+      installmentsByBankId,
+      getInstallments,
+      getInstallmentsByCard,
+      getInstallmentById,
+      getActiveInstallments,
+      getMonthlyCommitmentInCents,
+      getMonthlyCommitmentByCardInCents,
+      addInstallment,
+      updateInstallment,
+      updateInstallmentProgress,
+      updateInstallmentStatus,
+      removeInstallment,
+      removeInstallmentsByCard,
+      removeInstallmentsByBank,
+    }),
+    [
+      installmentsByBankId,
+      getInstallments,
+      getInstallmentsByCard,
+      getInstallmentById,
+      getActiveInstallments,
+      getMonthlyCommitmentInCents,
+      getMonthlyCommitmentByCardInCents,
+      addInstallment,
+      updateInstallment,
+      updateInstallmentProgress,
+      updateInstallmentStatus,
+      removeInstallment,
+      removeInstallmentsByCard,
+      removeInstallmentsByBank,
+    ],
+  )
 
   return (
-    <InstallmentsContext.Provider
-      value={contextValue}
-    >
+    <InstallmentsContext.Provider value={contextValue}>
       {children}
     </InstallmentsContext.Provider>
   )
 }
 
-export function useInstallments():
-  InstallmentsContextValue {
-  const context =
-    useContext(
-      InstallmentsContext,
-    )
+export function useInstallments(): InstallmentsContextValue {
+  const context = useContext(InstallmentsContext)
 
   if (!context) {
     throw new Error(

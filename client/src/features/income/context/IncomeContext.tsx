@@ -2,143 +2,60 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
 
+import { financeApi } from '../../../services/api'
+import { useFinanceData } from '../../finance/context/FinanceDataContext'
 import type {
   IncomeFormValues,
   IncomeSource,
 } from '../types/income'
 
-type IncomeSourcesByBankId = Record<
-  string,
-  IncomeSource[]
->
+type IncomeSourcesByBankId = Record<string, IncomeSource[]>
 
 interface IncomeContextValue {
-  incomeSourcesByBankId:
-    IncomeSourcesByBankId
-
-  getIncomeSources: (
-    bankId: string,
-  ) => IncomeSource[]
-
+  incomeSourcesByBankId: IncomeSourcesByBankId
+  getIncomeSources: (bankId: string) => IncomeSource[]
   getIncomeSourceById: (
     bankId: string,
     incomeId: string,
   ) => IncomeSource | null
-
   getEstimatedMonthlyIncomeInCents: (
     bankId: string,
   ) => number
-
   addIncomeSource: (
     bankId: string,
     values: IncomeFormValues,
   ) => IncomeSource
-
   updateIncomeSource: (
     bankId: string,
     incomeId: string,
     values: IncomeFormValues,
   ) => void
-
   removeIncomeSource: (
     bankId: string,
     incomeId: string,
   ) => void
-
-  removeIncomeSourcesByBank: (
-    bankId: string,
-  ) => void
-}
-
-interface IncomeProviderProps {
-  children: ReactNode
+  removeIncomeSourcesByBank: (bankId: string) => void
 }
 
 const IncomeContext =
-  createContext<
-    IncomeContextValue | null
-  >(null)
-
-function createIncomeId(): string {
-  if (
-    typeof crypto !== 'undefined' &&
-    typeof crypto.randomUUID ===
-      'function'
-  ) {
-    return crypto.randomUUID()
-  }
-
-  return [
-    'income',
-    Date.now(),
-    Math.random()
-      .toString(16)
-      .slice(2),
-  ].join('-')
-}
-
-function normalizeAmountInCents(
-  value: number,
-): number {
-  if (!Number.isFinite(value)) {
-    return 0
-  }
-
-  return Math.max(
-    0,
-    Math.round(value),
-  )
-}
-
-function normalizePaymentDay(
-  value: number | null,
-  frequency:
-    IncomeFormValues['frequency'],
-): number | null {
-  if (
-    frequency !== 'monthly' ||
-    value === null ||
-    !Number.isInteger(value) ||
-    value < 1 ||
-    value > 31
-  ) {
-    return null
-  }
-
-  return value
-}
+  createContext<IncomeContextValue | null>(null)
 
 function calculateMonthlyValue(
   incomeSource: IncomeSource,
 ): number {
-  switch (
-    incomeSource.frequency
-  ) {
+  switch (incomeSource.frequency) {
     case 'monthly':
-      return incomeSource
-        .amountInCents
-
+      return incomeSource.amountInCents
     case 'weekly':
-      return Math.round(
-        incomeSource
-          .amountInCents * 4.33,
-      )
-
+      return Math.round(incomeSource.amountInCents * 4.33)
     case 'biweekly':
-      return (
-        incomeSource
-          .amountInCents * 2
-      )
-
-    case 'variable':
-    case 'one-time':
-      return 0
-
+      return incomeSource.amountInCents * 2
     default:
       return 0
   }
@@ -146,346 +63,204 @@ function calculateMonthlyValue(
 
 export function IncomeProvider({
   children,
-}: IncomeProviderProps) {
+}: {
+  children: ReactNode
+}) {
+  const { overview, refreshFinanceData } = useFinanceData()
+
   const [
     incomeSourcesByBankId,
     setIncomeSourcesByBankId,
-  ] = useState<
-    IncomeSourcesByBankId
-  >({})
+  ] = useState<IncomeSourcesByBankId>({})
 
-  const getIncomeSources =
-    useCallback(
-      (
-        bankId: string,
-      ): IncomeSource[] => {
-        return (
-          incomeSourcesByBankId[
-            bankId
-          ] ?? []
-        )
-      },
-      [
-        incomeSourcesByBankId,
-      ],
-    )
+  useEffect(() => {
+    if (!overview) {
+      setIncomeSourcesByBankId({})
+      return
+    }
 
-  const getIncomeSourceById =
-    useCallback(
-      (
-        bankId: string,
-        incomeId: string,
-      ): IncomeSource | null => {
-        const incomeSources =
-          incomeSourcesByBankId[
-            bankId
-          ] ?? []
+    const grouped: IncomeSourcesByBankId = {}
+    for (const inc of overview.incomes) {
+      grouped[inc.bankId] = [
+        ...(grouped[inc.bankId] ?? []),
+        inc,
+      ]
+    }
+    setIncomeSourcesByBankId(grouped)
+  }, [overview])
 
-        return (
-          incomeSources.find(
-            (incomeSource) =>
-              incomeSource.id ===
-              incomeId,
-          ) ?? null
-        )
-      },
-      [
-        incomeSourcesByBankId,
-      ],
-    )
+  const getIncomeSources = useCallback(
+    (bankId: string): IncomeSource[] =>
+      incomeSourcesByBankId[bankId] ?? [],
+    [incomeSourcesByBankId],
+  )
 
-  const getEstimatedMonthlyIncomeInCents =
-    useCallback(
-      (
-        bankId: string,
-      ): number => {
-        const incomeSources =
-          incomeSourcesByBankId[
-            bankId
-          ] ?? []
+  const getIncomeSourceById = useCallback(
+    (
+      bankId: string,
+      incomeId: string,
+    ): IncomeSource | null =>
+      (incomeSourcesByBankId[bankId] ?? []).find(
+        (item) => item.id === incomeId,
+      ) ?? null,
+    [incomeSourcesByBankId],
+  )
 
-        return incomeSources.reduce(
-          (
-            total,
-            incomeSource,
-          ) => {
-            return (
-              total +
-              calculateMonthlyValue(
-                incomeSource,
-              )
-            )
-          },
+  const getEstimatedMonthlyIncomeInCents = useCallback(
+    (bankId: string): number =>
+      (incomeSourcesByBankId[bankId] ?? []).reduce(
+        (sum, item) => sum + calculateMonthlyValue(item),
+        0,
+      ),
+    [incomeSourcesByBankId],
+  )
+
+  const addIncomeSource = useCallback(
+    (
+      bankId: string,
+      values: IncomeFormValues,
+    ): IncomeSource => {
+      const now = new Date().toISOString()
+      const optimistic: IncomeSource = {
+        id: crypto.randomUUID(),
+        bankId,
+        description: values.description.trim(),
+        type: values.type,
+        amountInCents: Math.max(
           0,
-        )
-      },
-      [
-        incomeSourcesByBankId,
-      ],
-    )
+          Math.round(values.amountInCents),
+        ),
+        frequency: values.frequency,
+        paymentDay:
+          values.frequency === 'monthly'
+            ? values.paymentDay
+            : null,
+        isVariableAmount: values.isVariableAmount,
+        createdAt: now,
+        updatedAt: now,
+      }
 
-  const addIncomeSource =
-    useCallback(
-      (
-        bankId: string,
-        values:
-          IncomeFormValues,
-      ): IncomeSource => {
-        const currentDate =
-          new Date().toISOString()
+      setIncomeSourcesByBankId((current) => ({
+        ...current,
+        [bankId]: [...(current[bankId] ?? []), optimistic],
+      }))
 
-        const incomeSource:
-          IncomeSource = {
-            id:
-              createIncomeId(),
+      void financeApi
+        .createIncome(bankId, {
+          description: optimistic.description,
+          type: optimistic.type,
+          amountInCents: optimistic.amountInCents,
+          frequency: optimistic.frequency,
+          paymentDay: optimistic.paymentDay,
+          isVariableAmount: optimistic.isVariableAmount,
+        })
+        .then(() => refreshFinanceData())
 
-            bankId,
+      return optimistic
+    },
+    [refreshFinanceData],
+  )
 
-            description:
-              values.description
-                .trim(),
+  const updateIncomeSource = useCallback(
+    (
+      bankId: string,
+      incomeId: string,
+      values: IncomeFormValues,
+    ): void => {
+      const normalizedPayload: IncomeFormValues = {
+        description: values.description.trim(),
+        type: values.type,
+        amountInCents: Math.max(
+          0,
+          Math.round(values.amountInCents),
+        ),
+        frequency: values.frequency,
+        paymentDay:
+          values.frequency === 'monthly'
+            ? values.paymentDay
+            : null,
+        isVariableAmount: values.isVariableAmount,
+      }
 
-            type:
-              values.type,
-
-            amountInCents:
-              normalizeAmountInCents(
-                values.amountInCents,
-              ),
-
-            frequency:
-              values.frequency,
-
-            paymentDay:
-              normalizePaymentDay(
-                values.paymentDay,
-                values.frequency,
-              ),
-
-            isVariableAmount:
-              values.isVariableAmount,
-
-            createdAt:
-              currentDate,
-
-            updatedAt:
-              currentDate,
-          }
-
-        setIncomeSourcesByBankId(
-          (
-            currentIncomeSources,
-          ) => ({
-            ...currentIncomeSources,
-            [bankId]:
-
-            [
-              ...(
-                currentIncomeSources[
-                  bankId
-                ] ?? []
-              ),
-              incomeSource,
-            ],
-          }),
-        )
-
-        return incomeSource
-      },
-      [],
-    )
-
-  const updateIncomeSource =
-    useCallback(
-      (
-        bankId: string,
-        incomeId: string,
-        values:
-          IncomeFormValues,
-      ): void => {
-        setIncomeSourcesByBankId(
-          (
-            currentIncomeSources,
-          ) => {
-            const bankIncomeSources =
-              currentIncomeSources[
-                bankId
-              ] ?? []
-
-            const updatedIncomeSources =
-              bankIncomeSources.map(
-                (incomeSource) => {
-                  if (
-                    incomeSource.id !==
-                    incomeId
-                  ) {
-                    return incomeSource
-                  }
-
-                  return {
-                    ...incomeSource,
-
-                    description:
-                      values.description
-                        .trim(),
-
-                    type:
-                      values.type,
-
-                    amountInCents:
-                      normalizeAmountInCents(
-                        values
-                          .amountInCents,
-                      ),
-
-                    frequency:
-                      values.frequency,
-
-                    paymentDay:
-                      normalizePaymentDay(
-                        values.paymentDay,
-                        values.frequency,
-                      ),
-
-                    isVariableAmount:
-                      values
-                        .isVariableAmount,
-
-                    updatedAt:
-                      new Date()
-                        .toISOString(),
-                  }
-                },
-              )
-
-            return {
-              ...currentIncomeSources,
-              [bankId]: updatedIncomeSources,
-            }
-          },
-        )
-      },
-      [],
-    )
-
-  const removeIncomeSource =
-    useCallback(
-      (
-        bankId: string,
-        incomeId: string,
-      ): void => {
-        setIncomeSourcesByBankId(
-          (
-            currentIncomeSources,
-          ) => {
-            const updatedIncomeSources =
-              (
-                currentIncomeSources[
-                  bankId
-                ] ?? []
-              ).filter(
-                (incomeSource) =>
-                  incomeSource.id !==
-                  incomeId,
-              )
-
-            if (
-              updatedIncomeSources.length ===
-              0
-            ) {
-              const nextIncomeSources = {
-                ...currentIncomeSources,
+      setIncomeSourcesByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).map((item) =>
+          item.id === incomeId
+            ? {
+                ...item,
+                ...normalizedPayload,
+                updatedAt: new Date().toISOString(),
               }
+            : item,
+        ),
+      }))
 
-              delete nextIncomeSources[
-                bankId
-              ]
+      void financeApi
+        .updateIncome(bankId, incomeId, normalizedPayload)
+        .then(() => refreshFinanceData())
+    },
+    [refreshFinanceData],
+  )
 
-              return nextIncomeSources
-            }
+  const removeIncomeSource = useCallback(
+    (bankId: string, incomeId: string): void => {
+      setIncomeSourcesByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).filter(
+          (item) => item.id !== incomeId,
+        ),
+      }))
 
-            return {
-              ...currentIncomeSources,
-              [bankId]: updatedIncomeSources,
-            }
-          },
-        )
-      },
-      [],
-    )
-  const removeIncomeSourcesByBank =
-    useCallback(
-      (
-        bankId: string,
-      ): void => {
-        setIncomeSourcesByBankId(
-          (
-            currentIncomeSources,
-          ) => {
-            if (
-              !currentIncomeSources[
-                bankId
-              ]
-            ) {
-              return currentIncomeSources
-            }
+      void financeApi
+        .deleteIncome(bankId, incomeId)
+        .then(() => refreshFinanceData())
+    },
+    [refreshFinanceData],
+  )
 
-            const nextIncomeSources = {
-              ...currentIncomeSources,
-            }
+  const removeIncomeSourcesByBank = useCallback(
+    (bankId: string): void => {
+      setIncomeSourcesByBankId((current) => {
+        const next = { ...current }
+        delete next[bankId]
+        return next
+      })
+    },
+    [],
+  )
 
-            delete nextIncomeSources[
-              bankId
-            ]
-
-            return nextIncomeSources
-          },
-        )
-      },
-      [],
-    )
-
-  const contextValue =
-    useMemo<
-      IncomeContextValue
-    >(
-      () => ({
-        incomeSourcesByBankId,
-        getIncomeSources,
-        getIncomeSourceById,
-        getEstimatedMonthlyIncomeInCents,
-        addIncomeSource,
-        updateIncomeSource,
-        removeIncomeSource,
-        removeIncomeSourcesByBank,
-      }),
-      [
-        incomeSourcesByBankId,
-        getIncomeSources,
-        getIncomeSourceById,
-        getEstimatedMonthlyIncomeInCents,
-        addIncomeSource,
-        updateIncomeSource,
-        removeIncomeSource,
-        removeIncomeSourcesByBank,
-      ],
-    )
+  const contextValue = useMemo<IncomeContextValue>(
+    () => ({
+      incomeSourcesByBankId,
+      getIncomeSources,
+      getIncomeSourceById,
+      getEstimatedMonthlyIncomeInCents,
+      addIncomeSource,
+      updateIncomeSource,
+      removeIncomeSource,
+      removeIncomeSourcesByBank,
+    }),
+    [
+      incomeSourcesByBankId,
+      getIncomeSources,
+      getIncomeSourceById,
+      getEstimatedMonthlyIncomeInCents,
+      addIncomeSource,
+      updateIncomeSource,
+      removeIncomeSource,
+      removeIncomeSourcesByBank,
+    ],
+  )
 
   return (
-    <IncomeContext.Provider
-      value={contextValue}
-    >
+    <IncomeContext.Provider value={contextValue}>
       {children}
     </IncomeContext.Provider>
   )
 }
 
-export function useIncome():
-  IncomeContextValue {
-  const context =
-    useContext(
-      IncomeContext,
-    )
+export function useIncome(): IncomeContextValue {
+  const context = useContext(IncomeContext)
 
   if (!context) {
     throw new Error(

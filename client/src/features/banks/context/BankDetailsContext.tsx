@@ -2,165 +2,149 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
 
-import type {
-  BankAccountDetails,
-} from '../types/bank-details'
+import { financeApi } from '../../../services/api'
+import { useFinanceData } from '../../finance/context/FinanceDataContext'
+import type { BankAccountDetails } from '../types/bank-details'
 
-type BankAccountDetailsByBankId =
-  Record<
-    string,
-    BankAccountDetails
-  >
+type BankAccountDetailsByBankId = Record<
+  string,
+  BankAccountDetails
+>
 
 interface BankDetailsContextValue {
-  accountDetailsByBankId:
-    BankAccountDetailsByBankId
-
+  accountDetailsByBankId: BankAccountDetailsByBankId
   getAccountDetails: (
     bankId: string,
   ) => BankAccountDetails | null
-
   saveAccountDetails: (
-    accountDetails:
-      BankAccountDetails,
+    accountDetails: BankAccountDetails,
   ) => void
-
-  removeAccountDetails: (
-    bankId: string,
-  ) => void
-
-  hasAccountDetails: (
-    bankId: string,
-  ) => boolean
-}
-
-interface BankDetailsProviderProps {
-  children: ReactNode
+  removeAccountDetails: (bankId: string) => void
+  hasAccountDetails: (bankId: string) => boolean
 }
 
 const BankDetailsContext =
-  createContext<
-    BankDetailsContextValue | null
-  >(null)
+  createContext<BankDetailsContextValue | null>(null)
 
 export function BankDetailsProvider({
   children,
-}: BankDetailsProviderProps) {
+}: {
+  children: ReactNode
+}) {
+  const { overview, refreshFinanceData } = useFinanceData()
+
   const [
     accountDetailsByBankId,
     setAccountDetailsByBankId,
-  ] = useState<
-    BankAccountDetailsByBankId
-  >({})
+  ] = useState<BankAccountDetailsByBankId>({})
 
-  const getAccountDetails =
-    useCallback(
-      (
-        bankId: string,
-      ): BankAccountDetails | null => {
-        return (
-          accountDetailsByBankId[
-            bankId
-          ] ?? null
-        )
-      },
-      [accountDetailsByBankId],
-    )
+  useEffect(() => {
+    if (!overview) {
+      setAccountDetailsByBankId({})
+      return
+    }
 
-  const saveAccountDetails =
-    useCallback(
-      (
-        accountDetails:
-          BankAccountDetails,
-      ): void => {
-        setAccountDetailsByBankId(
-          (currentDetails) => ({
-            ...currentDetails,
+    const mapped: BankAccountDetailsByBankId = {}
 
-            [accountDetails.bankId]:
-              accountDetails,
-          }),
-        )
-      },
-      [],
-    )
+    for (const acc of overview.accounts) {
+      const existing = mapped[acc.bankId]
+      if (existing) {
+        mapped[acc.bankId] = {
+          ...existing,
+          currentBalanceInCents:
+            existing.currentBalanceInCents +
+            acc.currentBalanceInCents,
+        }
+      } else {
+        mapped[acc.bankId] = {
+          bankId: acc.bankId,
+          accountType: acc.accountType,
+          nickname: acc.nickname,
+          currentBalanceInCents: acc.currentBalanceInCents,
+          referenceDate: acc.referenceDate,
+          updatedAt: acc.updatedAt,
+        }
+      }
+    }
 
-  const removeAccountDetails =
-    useCallback(
-      (
-        bankId: string,
-      ): void => {
-        setAccountDetailsByBankId(
-          (currentDetails) => {
-            const updatedDetails = {
-              ...currentDetails,
-            }
+    setAccountDetailsByBankId(mapped)
+  }, [overview])
 
-            delete updatedDetails[
-              bankId
-            ]
+  const getAccountDetails = useCallback(
+    (bankId: string): BankAccountDetails | null =>
+      accountDetailsByBankId[bankId] ?? null,
+    [accountDetailsByBankId],
+  )
 
-            return updatedDetails
-          },
-        )
-      },
-      [],
-    )
+  const saveAccountDetails = useCallback(
+    (accountDetails: BankAccountDetails): void => {
+      setAccountDetailsByBankId((current) => ({
+        ...current,
+        [accountDetails.bankId]: accountDetails,
+      }))
 
-  const hasAccountDetails =
-    useCallback(
-      (
-        bankId: string,
-      ): boolean => {
-        return Boolean(
-          accountDetailsByBankId[
-            bankId
-          ],
-        )
-      },
-      [accountDetailsByBankId],
-    )
+      void financeApi
+        .upsertAccount(accountDetails.bankId, {
+          accountType: accountDetails.accountType,
+          nickname: accountDetails.nickname,
+          currentBalanceInCents:
+            accountDetails.currentBalanceInCents,
+          referenceDate: accountDetails.referenceDate,
+        })
+        .then(() => refreshFinanceData())
+    },
+    [refreshFinanceData],
+  )
 
-  const contextValue =
-    useMemo<
-      BankDetailsContextValue
-    >(
-      () => ({
-        accountDetailsByBankId,
-        getAccountDetails,
-        saveAccountDetails,
-        removeAccountDetails,
-        hasAccountDetails,
-      }),
-      [
-        accountDetailsByBankId,
-        getAccountDetails,
-        saveAccountDetails,
-        removeAccountDetails,
-        hasAccountDetails,
-      ],
-    )
+  const removeAccountDetails = useCallback(
+    (bankId: string): void => {
+      setAccountDetailsByBankId((current) => {
+        const next = { ...current }
+        delete next[bankId]
+        return next
+      })
+    },
+    [],
+  )
+
+  const hasAccountDetails = useCallback(
+    (bankId: string): boolean =>
+      Boolean(accountDetailsByBankId[bankId]),
+    [accountDetailsByBankId],
+  )
+
+  const contextValue = useMemo<BankDetailsContextValue>(
+    () => ({
+      accountDetailsByBankId,
+      getAccountDetails,
+      saveAccountDetails,
+      removeAccountDetails,
+      hasAccountDetails,
+    }),
+    [
+      accountDetailsByBankId,
+      getAccountDetails,
+      saveAccountDetails,
+      removeAccountDetails,
+      hasAccountDetails,
+    ],
+  )
 
   return (
-    <BankDetailsContext.Provider
-      value={contextValue}
-    >
+    <BankDetailsContext.Provider value={contextValue}>
       {children}
     </BankDetailsContext.Provider>
   )
 }
 
-export function useBankDetails():
-  BankDetailsContextValue {
-  const context =
-    useContext(
-      BankDetailsContext,
-    )
+export function useBankDetails(): BankDetailsContextValue {
+  const context = useContext(BankDetailsContext)
 
   if (!context) {
     throw new Error(

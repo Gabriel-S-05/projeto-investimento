@@ -2,576 +2,273 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from 'react'
 
+import { financeApi } from '../../../services/api'
+import { useFinanceData } from '../../finance/context/FinanceDataContext'
 import type {
   CreditCard,
   CreditCardFormValues,
 } from '../types/credit-card'
 
-type CreditCardsByBankId = Record<
-  string,
-  CreditCard[]
->
+type CreditCardsByBankId = Record<string, CreditCard[]>
 
 interface CreditCardsContextValue {
-  creditCardsByBankId:
-    CreditCardsByBankId
-
-  getCreditCards: (
-    bankId: string,
-  ) => CreditCard[]
-
+  creditCardsByBankId: CreditCardsByBankId
+  getCreditCards: (bankId: string) => CreditCard[]
   getCreditCardById: (
     bankId: string,
     cardId: string,
   ) => CreditCard | null
-
-  getCurrentInvoiceInCents: (
-    bankId: string,
-  ) => number
-
-  getTotalLimitInCents: (
-    bankId: string,
-  ) => number
-
-  getUsedLimitInCents: (
-    bankId: string,
-  ) => number
-
-  getAvailableLimitInCents: (
-    bankId: string,
-  ) => number
-
+  getCurrentInvoiceInCents: (bankId: string) => number
+  getTotalLimitInCents: (bankId: string) => number
+  getUsedLimitInCents: (bankId: string) => number
+  getAvailableLimitInCents: (bankId: string) => number
   addCreditCard: (
     bankId: string,
     values: CreditCardFormValues,
   ) => CreditCard
-
   updateCreditCard: (
     bankId: string,
     cardId: string,
     values: CreditCardFormValues,
   ) => void
-
-  removeCreditCard: (
-    bankId: string,
-    cardId: string,
-  ) => void
-
-  removeCreditCardsByBank: (
-    bankId: string,
-  ) => void
-}
-
-interface CreditCardsProviderProps {
-  children: ReactNode
+  removeCreditCard: (bankId: string, cardId: string) => void
+  removeCreditCardsByBank: (bankId: string) => void
 }
 
 const CreditCardsContext =
-  createContext<
-    CreditCardsContextValue | null
-  >(null)
-
-function createCreditCardId(): string {
-  if (
-    typeof crypto !== 'undefined' &&
-    typeof crypto.randomUUID ===
-      'function'
-  ) {
-    return crypto.randomUUID()
-  }
-
-  return [
-    'card',
-    Date.now(),
-    Math.random()
-      .toString(16)
-      .slice(2),
-  ].join('-')
-}
-
-function normalizeMoneyValue(
-  value: number | null,
-): number | null {
-  if (
-    value === null ||
-    !Number.isFinite(value)
-  ) {
-    return null
-  }
-
-  return Math.max(
-    0,
-    Math.round(value),
-  )
-}
-
-function normalizeDay(
-  value: number | null,
-): number | null {
-  if (
-    value === null ||
-    !Number.isInteger(value) ||
-    value < 1 ||
-    value > 31
-  ) {
-    return null
-  }
-
-  return value
-}
+  createContext<CreditCardsContextValue | null>(null)
 
 export function CreditCardsProvider({
   children,
-}: CreditCardsProviderProps) {
-  const [
-    creditCardsByBankId,
-    setCreditCardsByBankId,
-  ] = useState<
-    CreditCardsByBankId
-  >({})
+}: {
+  children: ReactNode
+}) {
+  const { overview, refreshFinanceData } = useFinanceData()
 
-  const getCreditCards =
-    useCallback(
-      (
-        bankId: string,
-      ): CreditCard[] => {
-        return (
-          creditCardsByBankId[
-            bankId
-          ] ?? []
-        )
-      },
-      [creditCardsByBankId],
-    )
+  const [creditCardsByBankId, setCreditCardsByBankId] =
+    useState<CreditCardsByBankId>({})
 
-  const getCreditCardById =
-    useCallback(
-      (
-        bankId: string,
-        cardId: string,
-      ): CreditCard | null => {
-        const cards =
-          creditCardsByBankId[
-            bankId
-          ] ?? []
+  useEffect(() => {
+    if (!overview) {
+      setCreditCardsByBankId({})
+      return
+    }
 
-        return (
-          cards.find(
-            (card) =>
-              card.id === cardId,
-          ) ?? null
-        )
-      },
-      [creditCardsByBankId],
-    )
+    const grouped: CreditCardsByBankId = {}
+    for (const card of overview.cards) {
+      grouped[card.bankId] = [
+        ...(grouped[card.bankId] ?? []),
+        card,
+      ]
+    }
+    setCreditCardsByBankId(grouped)
+  }, [overview])
 
-  const getCurrentInvoiceInCents =
-    useCallback(
-      (
-        bankId: string,
-      ): number => {
-        const cards =
-          creditCardsByBankId[
-            bankId
-          ] ?? []
+  const getCreditCards = useCallback(
+    (bankId: string): CreditCard[] =>
+      creditCardsByBankId[bankId] ?? [],
+    [creditCardsByBankId],
+  )
 
-        return cards.reduce(
-          (
-            total,
-            card,
-          ) => {
-            return (
-              total +
-              (
-                card.currentInvoiceInCents ??
-                0
-              )
-            )
-          },
-          0,
-        )
-      },
-      [creditCardsByBankId],
-    )
+  const getCreditCardById = useCallback(
+    (bankId: string, cardId: string): CreditCard | null =>
+      (creditCardsByBankId[bankId] ?? []).find(
+        (c) => c.id === cardId,
+      ) ?? null,
+    [creditCardsByBankId],
+  )
 
-  const getTotalLimitInCents =
-    useCallback(
-      (
-        bankId: string,
-      ): number => {
-        const cards =
-          creditCardsByBankId[
-            bankId
-          ] ?? []
+  const getCurrentInvoiceInCents = useCallback(
+    (bankId: string): number =>
+      (creditCardsByBankId[bankId] ?? []).reduce(
+        (sum, c) => sum + (c.currentInvoiceInCents ?? 0),
+        0,
+      ),
+    [creditCardsByBankId],
+  )
 
-        return cards.reduce(
-          (
-            total,
-            card,
-          ) => {
-            return (
-              total +
-              (
-                card.totalLimitInCents ??
-                0
-              )
-            )
-          },
-          0,
-        )
-      },
-      [creditCardsByBankId],
-    )
+  const getTotalLimitInCents = useCallback(
+    (bankId: string): number =>
+      (creditCardsByBankId[bankId] ?? []).reduce(
+        (sum, c) => sum + (c.totalLimitInCents ?? 0),
+        0,
+      ),
+    [creditCardsByBankId],
+  )
 
-  const getUsedLimitInCents =
-    useCallback(
-      (
-        bankId: string,
-      ): number => {
-        const cards =
-          creditCardsByBankId[
-            bankId
-          ] ?? []
+  const getUsedLimitInCents = useCallback(
+    (bankId: string): number =>
+      (creditCardsByBankId[bankId] ?? []).reduce(
+        (sum, c) => sum + (c.usedLimitInCents ?? 0),
+        0,
+      ),
+    [creditCardsByBankId],
+  )
 
-        return cards.reduce(
-          (
-            total,
-            card,
-          ) => {
-            return (
-              total +
-              (
-                card.usedLimitInCents ??
-                0
-              )
-            )
-          },
-          0,
-        )
-      },
-      [creditCardsByBankId],
-    )
+  const getAvailableLimitInCents = useCallback(
+    (bankId: string): number =>
+      (creditCardsByBankId[bankId] ?? []).reduce(
+        (sum, c) =>
+          sum +
+          Math.max(
+            0,
+            (c.totalLimitInCents ?? 0) -
+              (c.usedLimitInCents ?? 0),
+          ),
+        0,
+      ),
+    [creditCardsByBankId],
+  )
 
-  const getAvailableLimitInCents =
-    useCallback(
-      (
-        bankId: string,
-      ): number => {
-        const cards =
-          creditCardsByBankId[
-            bankId
-          ] ?? []
+  const addCreditCard = useCallback(
+    (
+      bankId: string,
+      values: CreditCardFormValues,
+    ): CreditCard => {
+      const now = new Date().toISOString()
+      const optimistic: CreditCard = {
+        id: crypto.randomUUID(),
+        bankId,
+        nickname: values.nickname.trim(),
+        type: values.type,
+        category: values.category,
+        kind: values.kind,
+        totalLimitInCents: values.totalLimitInCents,
+        usedLimitInCents: values.usedLimitInCents,
+        currentInvoiceInCents: values.currentInvoiceInCents,
+        closingDay: values.closingDay,
+        dueDay: values.dueDay,
+        createdAt: now,
+        updatedAt: now,
+      }
 
-        return cards.reduce(
-          (
-            total,
-            card,
-          ) => {
-            const totalLimit =
-              card.totalLimitInCents ??
-              0
+      setCreditCardsByBankId((current) => ({
+        ...current,
+        [bankId]: [...(current[bankId] ?? []), optimistic],
+      }))
 
-            const usedLimit =
-              card.usedLimitInCents ??
-              0
+      void financeApi
+        .createCard(bankId, {
+          nickname: optimistic.nickname,
+          type: optimistic.type,
+          category: optimistic.category,
+          kind: optimistic.kind,
+          totalLimitInCents: optimistic.totalLimitInCents,
+          usedLimitInCents: optimistic.usedLimitInCents,
+          currentInvoiceInCents:
+            optimistic.currentInvoiceInCents,
+          closingDay: optimistic.closingDay,
+          dueDay: optimistic.dueDay,
+        })
+        .then(() => refreshFinanceData())
 
-            return (
-              total +
-              Math.max(
-                totalLimit -
-                  usedLimit,
-                0,
-              )
-            )
-          },
-          0,
-        )
-      },
-      [creditCardsByBankId],
-    )
+      return optimistic
+    },
+    [refreshFinanceData],
+  )
 
-  const addCreditCard =
-    useCallback(
-      (
-        bankId: string,
-        values:
-          CreditCardFormValues,
-      ): CreditCard => {
-        const currentDate =
-          new Date().toISOString()
+  const updateCreditCard = useCallback(
+    (
+      bankId: string,
+      cardId: string,
+      values: CreditCardFormValues,
+    ): void => {
+      const payload: CreditCardFormValues = {
+        ...values,
+        nickname: values.nickname.trim(),
+      }
 
-        const creditCard:
-          CreditCard = {
-            id:
-              createCreditCardId(),
-
-            bankId,
-
-            nickname:
-              values.nickname.trim(),
-
-            type:
-              values.type,
-
-            category:
-              values.category,
-
-            kind:
-              values.kind,
-
-            totalLimitInCents:
-              normalizeMoneyValue(
-                values.totalLimitInCents,
-              ),
-
-            usedLimitInCents:
-              normalizeMoneyValue(
-                values.usedLimitInCents,
-              ),
-
-            currentInvoiceInCents:
-              normalizeMoneyValue(
-                values.currentInvoiceInCents,
-              ),
-
-            closingDay:
-              normalizeDay(
-                values.closingDay,
-              ),
-
-            dueDay:
-              normalizeDay(
-                values.dueDay,
-              ),
-
-            createdAt:
-              currentDate,
-
-            updatedAt:
-              currentDate,
-          }
-
-        setCreditCardsByBankId(
-          (currentCards) => ({
-            ...currentCards,
-            [bankId]:
-
-            [
-              ...(
-                currentCards[
-                  bankId
-                ] ?? []
-              ),
-              creditCard,
-            ],
-          }),
-        )
-
-        return creditCard
-      },
-      [],
-    )
-
-  const updateCreditCard =
-    useCallback(
-      (
-        bankId: string,
-        cardId: string,
-        values:
-          CreditCardFormValues,
-      ): void => {
-        setCreditCardsByBankId(
-          (currentCards) => {
-            const bankCards =
-              currentCards[
-                bankId
-              ] ?? []
-
-            const updatedCards =
-              bankCards.map(
-                (card) => {
-                  if (
-                    card.id !== cardId
-                  ) {
-                    return card
-                  }
-
-                  return {
-                    ...card,
-
-                    nickname:
-                      values.nickname
-                        .trim(),
-
-                    type:
-                      values.type,
-
-                    category:
-                      values.category,
-
-                    kind:
-                      values.kind,
-
-                    totalLimitInCents:
-                      normalizeMoneyValue(
-                        values
-                          .totalLimitInCents,
-                      ),
-
-                    usedLimitInCents:
-                      normalizeMoneyValue(
-                        values
-                          .usedLimitInCents,
-                      ),
-
-                    currentInvoiceInCents:
-                      normalizeMoneyValue(
-                        values
-                          .currentInvoiceInCents,
-                      ),
-
-                    closingDay:
-                      normalizeDay(
-                        values.closingDay,
-                      ),
-
-                    dueDay:
-                      normalizeDay(
-                        values.dueDay,
-                      ),
-
-                    updatedAt:
-                      new Date()
-                        .toISOString(),
-                  }
-                },
-              )
-
-            return {
-              ...currentCards,
-              [bankId]: updatedCards,
-            }
-          },
-        )
-      },
-      [],
-    )
-
-  const removeCreditCard =
-    useCallback(
-      (
-        bankId: string,
-        cardId: string,
-      ): void => {
-        setCreditCardsByBankId(
-          (currentCards) => {
-            const updatedCards =
-              (
-                currentCards[
-                  bankId
-                ] ?? []
-              ).filter(
-                (card) =>
-                  card.id !== cardId,
-              )
-
-            if (
-              updatedCards.length === 0
-            ) {
-              const nextCards = {
-                ...currentCards,
+      setCreditCardsByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).map((c) =>
+          c.id === cardId
+            ? {
+                ...c,
+                ...payload,
+                updatedAt: new Date().toISOString(),
               }
+            : c,
+        ),
+      }))
 
-              delete nextCards[
-                bankId
-              ]
+      void financeApi
+        .updateCard(bankId, cardId, payload)
+        .then(() => refreshFinanceData())
+    },
+    [refreshFinanceData],
+  )
 
-              return nextCards
-            }
+  const removeCreditCard = useCallback(
+    (bankId: string, cardId: string): void => {
+      setCreditCardsByBankId((current) => ({
+        ...current,
+        [bankId]: (current[bankId] ?? []).filter(
+          (c) => c.id !== cardId,
+        ),
+      }))
 
-            return {
-              ...currentCards,
-              [bankId]: updatedCards,
-            }
-          },
-        )
-      },
-      [],
-    )
-  const removeCreditCardsByBank =
-    useCallback(
-      (
-        bankId: string,
-      ): void => {
-        setCreditCardsByBankId(
-          (currentCards) => {
-            const updatedCards = {
-              ...currentCards,
-            }
+      void financeApi
+        .deleteCard(bankId, cardId)
+        .then(() => refreshFinanceData())
+    },
+    [refreshFinanceData],
+  )
 
-            delete updatedCards[
-              bankId
-            ]
+  const removeCreditCardsByBank = useCallback(
+    (bankId: string): void => {
+      setCreditCardsByBankId((current) => {
+        const next = { ...current }
+        delete next[bankId]
+        return next
+      })
+    },
+    [],
+  )
 
-            return updatedCards
-          },
-        )
-      },
-      [],
-    )
-
-  const contextValue =
-    useMemo<
-      CreditCardsContextValue
-    >(
-      () => ({
-        creditCardsByBankId,
-        getCreditCards,
-        getCreditCardById,
-        getCurrentInvoiceInCents,
-        getTotalLimitInCents,
-        getUsedLimitInCents,
-        getAvailableLimitInCents,
-        addCreditCard,
-        updateCreditCard,
-        removeCreditCard,
-        removeCreditCardsByBank,
-      }),
-      [
-        creditCardsByBankId,
-        getCreditCards,
-        getCreditCardById,
-        getCurrentInvoiceInCents,
-        getTotalLimitInCents,
-        getUsedLimitInCents,
-        getAvailableLimitInCents,
-        addCreditCard,
-        updateCreditCard,
-        removeCreditCard,
-        removeCreditCardsByBank,
-      ],
-    )
+  const contextValue = useMemo<CreditCardsContextValue>(
+    () => ({
+      creditCardsByBankId,
+      getCreditCards,
+      getCreditCardById,
+      getCurrentInvoiceInCents,
+      getTotalLimitInCents,
+      getUsedLimitInCents,
+      getAvailableLimitInCents,
+      addCreditCard,
+      updateCreditCard,
+      removeCreditCard,
+      removeCreditCardsByBank,
+    }),
+    [
+      creditCardsByBankId,
+      getCreditCards,
+      getCreditCardById,
+      getCurrentInvoiceInCents,
+      getTotalLimitInCents,
+      getUsedLimitInCents,
+      getAvailableLimitInCents,
+      addCreditCard,
+      updateCreditCard,
+      removeCreditCard,
+      removeCreditCardsByBank,
+    ],
+  )
 
   return (
-    <CreditCardsContext.Provider
-      value={contextValue}
-    >
+    <CreditCardsContext.Provider value={contextValue}>
       {children}
     </CreditCardsContext.Provider>
   )
 }
 
-export function useCreditCards():
-  CreditCardsContextValue {
-  const context =
-    useContext(
-      CreditCardsContext,
-    )
+export function useCreditCards(): CreditCardsContextValue {
+  const context = useContext(CreditCardsContext)
 
   if (!context) {
     throw new Error(

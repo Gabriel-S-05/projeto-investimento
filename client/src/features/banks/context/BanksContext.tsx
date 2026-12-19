@@ -3,232 +3,153 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useState,
   type ReactNode,
 } from 'react'
 
+import { MAX_CONNECTED_BANKS } from '../../../services/api'
+import { useFinanceData } from '../../finance/context/FinanceDataContext'
 import {
   banks,
   type BankOption,
 } from '../data/bank'
 
-const STORAGE_KEY =
-  'finance-app:selected-banks'
-
 interface BanksContextValue {
   selectedBankIds: string[]
   selectedBanks: BankOption[]
   availableBanks: BankOption[]
-  setSelectedBanks: (
-    bankIds: string[],
-  ) => void
-  addBanks: (
-    bankIds: string[],
-  ) => void
-  removeBank: (
-    bankId: string,
-  ) => void
-  hasBank: (
-    bankId: string,
-  ) => boolean
-}
-
-interface BanksProviderProps {
-  children: ReactNode
+  maxBanks: number
+  remainingSlots: number
+  isLimitReached: boolean
+  setSelectedBanks: (bankIds: string[]) => void
+  addBanks: (bankIds: string[]) => void
+  removeBank: (bankId: string) => void
+  hasBank: (bankId: string) => boolean
 }
 
 const BanksContext =
-  createContext<BanksContextValue | null>(
-    null,
-  )
-
-function readStoredBankIds(): string[] {
-  try {
-    const storedValue =
-      window.localStorage.getItem(
-        STORAGE_KEY,
-      )
-
-    if (!storedValue) {
-      return []
-    }
-
-    const parsedValue: unknown =
-      JSON.parse(storedValue)
-
-    if (!Array.isArray(parsedValue)) {
-      return []
-    }
-
-    const validBankIds = new Set(
-      banks.map((bank) => bank.value),
-    )
-
-    return parsedValue.filter(
-      (bankId): bankId is string =>
-        typeof bankId === 'string' &&
-        validBankIds.has(bankId),
-    )
-  } catch {
-    return []
-  }
-}
-
-function saveBankIds(
-  bankIds: string[],
-): void {
-  window.localStorage.setItem(
-    STORAGE_KEY,
-    JSON.stringify(bankIds),
-  )
-}
-
-function removeDuplicateBankIds(
-  bankIds: string[],
-): string[] {
-  return [...new Set(bankIds)]
-}
+  createContext<BanksContextValue | null>(null)
 
 export function BanksProvider({
   children,
-}: BanksProviderProps) {
-  const [
-    selectedBankIds,
-    setSelectedBankIds,
-  ] = useState<string[]>(
-    readStoredBankIds,
+}: {
+  children: ReactNode
+}) {
+  const {
+    overview,
+    maxBanks,
+    connectBanks,
+    disconnectBank,
+  } = useFinanceData()
+
+  const selectedBankIds = useMemo(() => {
+    if (!overview?.banks) {
+      return []
+    }
+
+    return overview.banks.map((b) => b.bankCode)
+  }, [overview])
+
+  const effectiveMaxBanks =
+    maxBanks || MAX_CONNECTED_BANKS
+  const remainingSlots = Math.max(
+    0,
+    effectiveMaxBanks - selectedBankIds.length,
+  )
+  const isLimitReached = remainingSlots === 0
+
+  const setSelectedBanks = useCallback(
+    (bankIds: string[]) => {
+      const toAdd = bankIds
+        .filter((id) => !selectedBankIds.includes(id))
+        .slice(0, remainingSlots)
+      if (toAdd.length > 0) {
+        void connectBanks(toAdd)
+      }
+    },
+    [connectBanks, remainingSlots, selectedBankIds],
   )
 
-  const setSelectedBanks =
-    useCallback(
-      (bankIds: string[]) => {
-        const uniqueBankIds =
-          removeDuplicateBankIds(
-            bankIds,
-          )
-
-        setSelectedBankIds(
-          uniqueBankIds,
-        )
-
-        saveBankIds(
-          uniqueBankIds,
-        )
-      },
-      [],
-    )
-
-  const addBanks =
-    useCallback(
-      (bankIds: string[]) => {
-        setSelectedBankIds(
-          (currentBankIds) => {
-            const updatedBankIds =
-              removeDuplicateBankIds([
-                ...currentBankIds,
-                ...bankIds,
-              ])
-
-            saveBankIds(
-              updatedBankIds,
-            )
-
-            return updatedBankIds
-          },
-        )
-      },
-      [],
-    )
-
-  const removeBank =
-    useCallback(
-      (bankId: string) => {
-        setSelectedBankIds(
-          (currentBankIds) => {
-            const updatedBankIds =
-              currentBankIds.filter(
-                (currentBankId) =>
-                  currentBankId !==
-                  bankId,
-              )
-
-            saveBankIds(
-              updatedBankIds,
-            )
-
-            return updatedBankIds
-          },
-        )
-      },
-      [],
-    )
-
-  const hasBank =
-    useCallback(
-      (bankId: string) =>
-        selectedBankIds.includes(
-          bankId,
-        ),
-      [selectedBankIds],
-    )
-
-  const selectedBanks =
-    useMemo(
-      () =>
-        banks.filter((bank) =>
-          selectedBankIds.includes(
-            bank.value,
+  const addBanks = useCallback(
+    (bankIds: string[]) => {
+      const uniqueToAdd = [
+        ...new Set(
+          bankIds.filter(
+            (id) => !selectedBankIds.includes(id),
           ),
         ),
-      [selectedBankIds],
-    )
+      ].slice(0, remainingSlots)
 
-  const availableBanks =
-    useMemo(
-      () =>
-        banks.filter(
-          (bank) =>
-            !selectedBankIds.includes(
-              bank.value,
-            ),
-        ),
-      [selectedBankIds],
-    )
+      if (uniqueToAdd.length > 0) {
+        void connectBanks(uniqueToAdd)
+      }
+    },
+    [connectBanks, remainingSlots, selectedBankIds],
+  )
 
-  const contextValue =
-    useMemo<BanksContextValue>(
-      () => ({
-        selectedBankIds,
-        selectedBanks,
-        availableBanks,
-        setSelectedBanks,
-        addBanks,
-        removeBank,
-        hasBank,
-      }),
-      [
-        selectedBankIds,
-        selectedBanks,
-        availableBanks,
-        setSelectedBanks,
-        addBanks,
-        removeBank,
-        hasBank,
-      ],
-    )
+  const removeBank = useCallback(
+    (bankId: string) => {
+      void disconnectBank(bankId)
+    },
+    [disconnectBank],
+  )
+
+  const hasBank = useCallback(
+    (bankId: string) => selectedBankIds.includes(bankId),
+    [selectedBankIds],
+  )
+
+  const selectedBanks = useMemo(
+    () =>
+      banks.filter((bank) =>
+        selectedBankIds.includes(bank.value),
+      ),
+    [selectedBankIds],
+  )
+
+  const availableBanks = useMemo(
+    () =>
+      banks.filter(
+        (bank) => !selectedBankIds.includes(bank.value),
+      ),
+    [selectedBankIds],
+  )
+
+  const contextValue = useMemo<BanksContextValue>(
+    () => ({
+      selectedBankIds,
+      selectedBanks,
+      availableBanks,
+      maxBanks: effectiveMaxBanks,
+      remainingSlots,
+      isLimitReached,
+      setSelectedBanks,
+      addBanks,
+      removeBank,
+      hasBank,
+    }),
+    [
+      selectedBankIds,
+      selectedBanks,
+      availableBanks,
+      effectiveMaxBanks,
+      remainingSlots,
+      isLimitReached,
+      setSelectedBanks,
+      addBanks,
+      removeBank,
+      hasBank,
+    ],
+  )
 
   return (
-    <BanksContext.Provider
-      value={contextValue}
-    >
+    <BanksContext.Provider value={contextValue}>
       {children}
     </BanksContext.Provider>
   )
 }
 
 export function useBanks(): BanksContextValue {
-  const context =
-    useContext(BanksContext)
+  const context = useContext(BanksContext)
 
   if (!context) {
     throw new Error(
