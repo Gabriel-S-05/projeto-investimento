@@ -14,19 +14,15 @@ import styles from './BankCard.module.css'
 interface BankCardProps {
   bank: BankOption
   holderName?: string
+  statusText?: string
   showRemoveButton?: boolean
   showDetailsAction?: boolean
   showStatus?: boolean
-  onViewDetails?: (
-    bank: BankOption,
-  ) => void
-  onRequestRemove?: (
-    bank: BankOption,
-  ) => void
+  onViewDetails?: (bank: BankOption) => void
+  onRequestRemove?: (bank: BankOption) => void
 }
 
-interface BankCardCssVariables
-  extends CSSProperties {
+interface BankCardCssVariables extends CSSProperties {
   '--bank-background': string
   '--bank-foreground': string
   '--bank-muted-foreground': string
@@ -38,50 +34,33 @@ interface BankCardCssVariables
 export function BankCard({
   bank,
   holderName = 'Finance App',
+  statusText = 'Conectado via Open Finance',
   showRemoveButton = true,
   showDetailsAction = true,
   showStatus = true,
   onViewDetails,
   onRequestRemove,
 }: BankCardProps) {
-  const theme =
-    getBankTheme(bank.value)
+  const theme = getBankTheme(bank.value)
+  const BankIcon = bankIcons[bank.value]
 
-  const BankIcon =
-    bankIcons[bank.value]
-
-  const cardStyle:
-    BankCardCssVariables = {
-      '--bank-background':
-        theme.background,
-
-      '--bank-foreground':
-        theme.foreground,
-
-      '--bank-muted-foreground':
-        theme.mutedForeground,
-
-      '--bank-accent':
-        theme.accent,
-
-      '--bank-chip':
-        theme.chipBackground,
-
-      '--bank-shadow':
-        theme.shadow,
-    }
+  const cardStyle: BankCardCssVariables = {
+    '--bank-background': theme.background,
+    '--bank-foreground': theme.foreground,
+    '--bank-muted-foreground': theme.mutedForeground,
+    '--bank-accent': theme.accent,
+    '--bank-chip': theme.chipBackground,
+    '--bank-shadow': theme.shadow,
+  }
 
   const shouldShowRemoveButton =
-    showRemoveButton &&
-    Boolean(onRequestRemove)
+    showRemoveButton && Boolean(onRequestRemove)
 
   const shouldShowDetailsAction =
-    showDetailsAction &&
-    Boolean(onViewDetails)
+    showDetailsAction && Boolean(onViewDetails)
 
   const shouldShowActions =
-    showStatus ||
-    shouldShowDetailsAction
+    showStatus || shouldShowDetailsAction
 
   function handleRemove(): void {
     onRequestRemove?.(bank)
@@ -92,9 +71,7 @@ export function BankCard({
   }
 
   return (
-    <article
-      className={styles.wrapper}
-    >
+    <article className={styles.wrapper}>
       <div
         className={styles.card}
         style={cardStyle}
@@ -104,28 +81,18 @@ export function BankCard({
           aria-hidden="true"
         />
 
-        <header
-          className={
-            styles.cardHeader
-          }
-        >
-          <div
-            className={styles.brand}
-          >
+        <header className={styles.cardHeader}>
+          <div className={styles.brand}>
             {BankIcon ? (
               <BankIcon
-                className={
-                  styles.logoIcon
-                }
+                className={styles.logoIcon}
                 size={34}
                 title={bank.label}
                 aria-hidden="true"
               />
             ) : (
               <span
-                className={
-                  styles.logoFallback
-                }
+                className={styles.logoFallback}
                 title={bank.label}
               >
                 {bank.shortName}
@@ -136,12 +103,10 @@ export function BankCard({
           {shouldShowRemoveButton ? (
             <button
               type="button"
-              className={
-                styles.removeButton
-              }
+              className={styles.removeButton}
               onClick={handleRemove}
-              aria-label={`Remover ${bank.label}`}
-              title={`Remover ${bank.label}`}
+              aria-label={`Desconectar ${bank.label}`}
+              title={`Desconectar ${bank.label}`}
             >
               <Trash2
                 size={18}
@@ -152,14 +117,10 @@ export function BankCard({
         </header>
 
         <div
-          className={
-            styles.cardMiddle
-          }
+          className={styles.cardMiddle}
           aria-hidden="true"
         >
-          <span
-            className={styles.chip}
-          >
+          <span className={styles.chip}>
             <span />
             <span />
             <span />
@@ -168,52 +129,30 @@ export function BankCard({
 
           <Wifi
             size={25}
-            className={
-              styles.contactless
-            }
+            className={styles.contactless}
           />
         </div>
 
-        <footer
-          className={
-            styles.cardFooter
-          }
-        >
+        <footer className={styles.cardFooter}>
           <div>
-            <span
-              className={
-                styles.holderLabel
-              }
-            >
+            <span className={styles.holderLabel}>
               Instituição
             </span>
 
-            <strong
-              className={
-                styles.bankName
-              }
-            >
+            <strong className={styles.bankName}>
               {bank.label}
             </strong>
           </div>
 
-          <div
-            className={styles.holder}
-          >
-            <span>
-              Organizado por
-            </span>
+          <div className={styles.holder}>
+            <span>Titular</span>
 
-            <strong>
-              {holderName}
-            </strong>
+            <strong>{holderName}</strong>
           </div>
         </footer>
 
         <div
-          className={
-            styles.decorativeCircles
-          }
+          className={styles.decorativeCircles}
           aria-hidden="true"
         >
           <span />
@@ -222,34 +161,23 @@ export function BankCard({
       </div>
 
       {shouldShowActions ? (
-        <div
-          className={styles.actions}
-        >
+        <div className={styles.actions}>
           {showStatus ? (
-            <span
-              className={styles.status}
-            >
-              Dados ainda não informados
+            <span className={styles.status}>
+              {statusText}
             </span>
           ) : (
-            <span
-              aria-hidden="true"
-            />
+            <span aria-hidden="true" />
           )}
 
           {shouldShowDetailsAction ? (
             <button
               type="button"
-              className={
-                styles.detailsButton
-              }
-              onClick={
-                handleViewDetails
-              }
+              className={styles.detailsButton}
+              onClick={handleViewDetails}
               aria-label={`Ver detalhes de ${bank.label}`}
             >
               Ver detalhes
-
               <ArrowRight
                 size={18}
                 aria-hidden="true"
@@ -261,4 +189,3 @@ export function BankCard({
     </article>
   )
 }
-``

@@ -6,7 +6,8 @@ import {
 } from 'react'
 import {
   Building2,
-  Plus,
+  Lock,
+  ShieldCheck,
   X,
 } from 'lucide-react'
 import Select, {
@@ -15,216 +16,141 @@ import Select, {
 } from 'react-select'
 
 import { Button } from '../../../../components/ui/Button/IndexButton'
-import {
-  type BankOption,
-} from '../../data/bank'
+import { MAX_CONNECTED_BANKS } from '../../../../services/api'
+import type { BankOption } from '../../data/bank'
 
 import styles from './AddBankModal.module.css'
 
 interface AddBankModalProps {
   isOpen: boolean
   availableBanks: BankOption[]
+  remainingSlots?: number
+  maxBanks?: number
+  openFinanceMode?: 'PLUGGY_LIVE' | 'LOCAL_SIMULATOR'
+  isConnecting?: boolean
   onClose: () => void
-  onAddBanks: (
-    bankIds: string[],
-  ) => void
+  onAddBanks: (bankIds: string[]) => void
 }
 
 const bankSelectStyles: StylesConfig<
   BankOption,
   true
 > = {
-  control: (
-    baseStyles,
-    state,
-  ) => ({
+  control: (baseStyles, state) => ({
     ...baseStyles,
     minHeight: 50,
     padding: '2px 4px',
-    backgroundColor:
-      'var(--color-surface)',
+    backgroundColor: 'var(--color-surface)',
     borderColor: state.isFocused
       ? 'var(--color-primary-500)'
       : 'var(--color-border)',
-    borderRadius:
-      'var(--radius-md)',
+    borderRadius: 'var(--radius-md)',
     boxShadow: state.isFocused
       ? '0 0 0 4px var(--color-primary-100)'
       : 'none',
     cursor: 'text',
     transition:
       'border-color var(--transition-fast), box-shadow var(--transition-fast)',
-
     '&:hover': {
       borderColor: state.isFocused
         ? 'var(--color-primary-500)'
         : 'var(--color-border-strong)',
     },
   }),
-
-  valueContainer: (
-    baseStyles,
-  ) => ({
+  valueContainer: (baseStyles) => ({
     ...baseStyles,
     gap: 4,
     padding: '3px 8px',
   }),
-
-  placeholder: (
-    baseStyles,
-  ) => ({
+  placeholder: (baseStyles) => ({
     ...baseStyles,
-    color:
-      'var(--color-text-muted)',
+    color: 'var(--color-text-muted)',
   }),
-
-  input: (
-    baseStyles,
-  ) => ({
+  input: (baseStyles) => ({
     ...baseStyles,
-    color:
-      'var(--color-text)',
+    color: 'var(--color-text)',
   }),
-
-  indicatorSeparator: () => ({
-    display: 'none',
-  }),
-
-  dropdownIndicator: (
-    baseStyles,
-    state,
-  ) => ({
+  indicatorSeparator: () => ({ display: 'none' }),
+  dropdownIndicator: (baseStyles, state) => ({
     ...baseStyles,
     color: state.isFocused
       ? 'var(--color-primary-600)'
       : 'var(--color-text-muted)',
     transition:
       'color var(--transition-fast), transform var(--transition-fast)',
-    transform:
-      state.selectProps.menuIsOpen
-        ? 'rotate(180deg)'
-        : 'rotate(0deg)',
-
+    transform: state.selectProps.menuIsOpen
+      ? 'rotate(180deg)'
+      : 'rotate(0deg)',
     '&:hover': {
-      color:
-        'var(--color-primary-700)',
+      color: 'var(--color-primary-700)',
     },
   }),
-
-  clearIndicator: (
-    baseStyles,
-  ) => ({
+  clearIndicator: (baseStyles) => ({
     ...baseStyles,
-    color:
-      'var(--color-text-muted)',
+    color: 'var(--color-text-muted)',
     cursor: 'pointer',
-
-    '&:hover': {
-      color:
-        'var(--color-danger)',
-    },
+    '&:hover': { color: 'var(--color-danger)' },
   }),
-
-  menu: (
-    baseStyles,
-  ) => ({
+  menu: (baseStyles) => ({
     ...baseStyles,
     zIndex: 100,
     overflow: 'hidden',
     marginTop: 8,
-    backgroundColor:
-      'var(--color-surface)',
-    border:
-      '1px solid var(--color-border)',
-    borderRadius:
-      'var(--radius-md)',
-    boxShadow:
-      '0 20px 48px rgba(19, 51, 59, 0.18)',
+    backgroundColor: 'var(--color-surface)',
+    border: '1px solid var(--color-border)',
+    borderRadius: 'var(--radius-md)',
+    boxShadow: '0 20px 48px rgba(19, 51, 59, 0.18)',
   }),
-
-  menuList: (
-    baseStyles,
-  ) => ({
+  menuList: (baseStyles) => ({
     ...baseStyles,
     maxHeight: 230,
     padding: 6,
   }),
-
   option: (
     baseStyles,
-    {
-      isFocused,
-      isSelected,
-    },
+    { isFocused, isSelected, isDisabled },
   ) => ({
     ...baseStyles,
     padding: '11px 12px',
+    opacity: isDisabled ? 0.45 : 1,
     color: isSelected
       ? 'var(--color-text-on-primary)'
       : 'var(--color-text)',
     backgroundColor: isSelected
       ? 'var(--color-primary-600)'
-      : isFocused
+      : isFocused && !isDisabled
         ? 'var(--color-primary-50)'
         : 'transparent',
-    borderRadius:
-      'var(--radius-sm)',
-    cursor: 'pointer',
-
-    '&:active': {
-      backgroundColor: isSelected
-        ? 'var(--color-primary-700)'
-        : 'var(--color-primary-100)',
-    },
+    borderRadius: 'var(--radius-sm)',
+    cursor: isDisabled ? 'not-allowed' : 'pointer',
   }),
-
-  multiValue: (
-    baseStyles,
-  ) => ({
+  multiValue: (baseStyles) => ({
     ...baseStyles,
     overflow: 'hidden',
     margin: 2,
-    backgroundColor:
-      'var(--color-primary-50)',
-    border:
-      '1px solid var(--color-primary-200)',
-    borderRadius:
-      'var(--radius-sm)',
+    backgroundColor: 'var(--color-primary-50)',
+    border: '1px solid var(--color-primary-200)',
+    borderRadius: 'var(--radius-sm)',
   }),
-
-  multiValueLabel: (
-    baseStyles,
-  ) => ({
+  multiValueLabel: (baseStyles) => ({
     ...baseStyles,
     padding: '4px 6px',
-    color:
-      'var(--color-primary-800)',
+    color: 'var(--color-primary-800)',
     fontSize: '0.82rem',
     fontWeight: 700,
   }),
-
-  multiValueRemove: (
-    baseStyles,
-  ) => ({
+  multiValueRemove: (baseStyles) => ({
     ...baseStyles,
-    color:
-      'var(--color-primary-700)',
+    color: 'var(--color-primary-700)',
     cursor: 'pointer',
-
     '&:hover': {
-      color:
-        'var(--color-danger)',
-      backgroundColor:
-        'var(--color-danger-soft)',
+      color: 'var(--color-danger)',
+      backgroundColor: 'var(--color-danger-soft)',
     },
   }),
-
-  noOptionsMessage: (
-    baseStyles,
-  ) => ({
+  noOptionsMessage: (baseStyles) => ({
     ...baseStyles,
-    color:
-      'var(--color-text-secondary)',
+    color: 'var(--color-text-secondary)',
     fontSize: '0.88rem',
   }),
 }
@@ -232,55 +158,43 @@ const bankSelectStyles: StylesConfig<
 export function AddBankModal({
   isOpen,
   availableBanks,
+  remainingSlots = MAX_CONNECTED_BANKS,
+  maxBanks = MAX_CONNECTED_BANKS,
+  openFinanceMode = 'LOCAL_SIMULATOR',
+  isConnecting = false,
   onClose,
   onAddBanks,
 }: AddBankModalProps) {
   const titleId = useId()
   const descriptionId = useId()
 
-  const [
-    selectedBanks,
-    setSelectedBanks,
-  ] = useState<BankOption[]>([])
+  const [selectedBanks, setSelectedBanks] = useState<
+    BankOption[]
+  >([])
 
-  const availableBankOptions =
-    useMemo(
-      () => availableBanks,
-      [availableBanks],
-    )
+  const availableBankOptions = useMemo(
+    () => availableBanks,
+    [availableBanks],
+  )
 
   useEffect(() => {
     if (!isOpen) {
       return undefined
     }
 
-    function handleKeyDown(
-      event: KeyboardEvent,
-    ): void {
+    function handleKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
         onClose()
       }
     }
 
-    const previousOverflow =
-      document.body.style.overflow
-
-    document.body.style.overflow =
-      'hidden'
-
-    window.addEventListener(
-      'keydown',
-      handleKeyDown,
-    )
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', handleKeyDown)
 
     return () => {
-      document.body.style.overflow =
-        previousOverflow
-
-      window.removeEventListener(
-        'keydown',
-        handleKeyDown,
-      )
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener('keydown', handleKeyDown)
     }
   }, [isOpen, onClose])
 
@@ -294,74 +208,55 @@ export function AddBankModal({
     return null
   }
 
+  const effectiveAllowed =
+    openFinanceMode === 'PLUGGY_LIVE'
+      ? Math.min(1, remainingSlots)
+      : remainingSlots
+
   function handleSelectionChange(
     options: MultiValue<BankOption>,
   ): void {
-    setSelectedBanks([
-      ...options,
-    ])
+    setSelectedBanks(
+      [...options].slice(0, effectiveAllowed),
+    )
   }
 
   function handleAdd(): void {
-    if (
-      selectedBanks.length === 0
-    ) {
+    if (selectedBanks.length === 0 || remainingSlots <= 0) {
       return
     }
 
-    onAddBanks(
-      selectedBanks.map(
-        (bank) => bank.value,
-      ),
-    )
-
+    onAddBanks(selectedBanks.map((bank) => bank.value))
     setSelectedBanks([])
     onClose()
   }
 
   function handleOverlayClick(
-    event:
-      React.MouseEvent<HTMLDivElement>,
+    event: React.MouseEvent<HTMLDivElement>,
   ): void {
-    if (
-      event.target ===
-      event.currentTarget
-    ) {
+    if (event.target === event.currentTarget) {
       onClose()
     }
   }
 
+  const slotsReachedInModal =
+    selectedBanks.length >= effectiveAllowed
+
   return (
     <div
       className={styles.overlay}
-      onMouseDown={
-        handleOverlayClick
-      }
+      onMouseDown={handleOverlayClick}
     >
       <section
         className={styles.modal}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={
-          descriptionId
-        }
+        aria-describedby={descriptionId}
       >
-        <header
-          className={
-            styles.header
-          }
-        >
-          <div
-            className={
-              styles.headerContent
-            }
-          >
-            <div
-              className={
-                styles.headerIcon
-              }
-            >
+        <header className={styles.header}>
+          <div className={styles.headerContent}>
+            <div className={styles.headerIcon}>
               <Building2
                 size={23}
                 aria-hidden="true"
@@ -370,22 +265,20 @@ export function AddBankModal({
 
             <div>
               <h2 id={titleId}>
-                Adicionar bancos
+                Conectar via Open Finance
               </h2>
 
               <p id={descriptionId}>
-                Selecione uma ou mais
-                instituições para exibir
-                no painel.
+                {remainingSlots > 0
+                  ? `Você ainda pode conectar até ${remainingSlots} de ${maxBanks} instituições.`
+                  : `Você atingiu o limite máximo de ${maxBanks} bancos conectados.`}
               </p>
             </div>
           </div>
 
           <button
             type="button"
-            className={
-              styles.closeButton
-            }
+            className={styles.closeButton}
             onClick={onClose}
             aria-label="Fechar janela"
             title="Fechar"
@@ -397,113 +290,101 @@ export function AddBankModal({
           </button>
         </header>
 
-        <div
-          className={
-            styles.content
-          }
-        >
-          {availableBankOptions.length >
-          0 ? (
+        <div className={styles.content}>
+          {remainingSlots <= 0 ? (
+            <div className={styles.finishedState}>
+              <Lock
+                size={32}
+                aria-hidden="true"
+              />
+
+              <h3>
+                Limite de {maxBanks} bancos atingido
+              </h3>
+
+              <p>
+                Remova uma instituição conectada caso queira
+                liberar espaço para conectar outro banco.
+              </p>
+            </div>
+          ) : availableBankOptions.length > 0 ? (
             <>
               <label
-                className={
-                  styles.label
-                }
+                className={styles.label}
                 htmlFor="add-banks"
               >
-                Instituições disponíveis
+                Instituições disponíveis (
+                {selectedBanks.length}/{effectiveAllowed}{' '}
+                vaga{effectiveAllowed === 1 ? '' : 's'})
               </label>
 
-              <Select<
-                BankOption,
-                true
-              >
+              <Select<BankOption, true>
                 inputId="add-banks"
                 instanceId="add-banks-select"
-                options={
-                  availableBankOptions
+                options={availableBankOptions}
+                value={selectedBanks}
+                isOptionDisabled={(opt) =>
+                  slotsReachedInModal &&
+                  !selectedBanks.some(
+                    (b) => b.value === opt.value,
+                  )
                 }
-                value={
-                  selectedBanks
+                onChange={handleSelectionChange}
+                placeholder={
+                  slotsReachedInModal
+                    ? 'Limite de vagas preenchido'
+                    : 'Pesquise e selecione os bancos'
                 }
-                onChange={
-                  handleSelectionChange
-                }
-                placeholder="Pesquise e selecione os bancos"
                 noOptionsMessage={() =>
                   'Nenhuma instituição encontrada'
                 }
-                styles={
-                  bankSelectStyles
-                }
+                styles={bankSelectStyles}
                 isMulti
                 isSearchable
                 isClearable
                 autoFocus
-                closeMenuOnSelect={
-                  false
-                }
+                closeMenuOnSelect={effectiveAllowed === 1}
                 hideSelectedOptions
               />
 
-              <p
-                className={
-                  styles.helperText
-                }
-              >
-                Apenas instituições
-                ainda não adicionadas
-                aparecem nesta lista.
+              <p className={styles.helperText}>
+                {openFinanceMode === 'PLUGGY_LIVE'
+                  ? 'Ao confirmar, o widget oficial do Pluggy Connect abrirá para autorizar o Open Finance no seu banco.'
+                  : 'Modo Simulador Dev ativo: ao conectar, saldos, cartões, faturas, parcelas e investimentos serão sincronizados automaticamente no SQL Server.'}
               </p>
 
-              {selectedBanks.length >
-              0 ? (
+              {selectedBanks.length > 0 ? (
                 <p
-                  className={
-                    styles.selectionCount
-                  }
+                  className={styles.selectionCount}
                   role="status"
                 >
-                  {
-                    selectedBanks.length
-                  }{' '}
-                  {selectedBanks.length ===
-                  1
-                    ? 'instituição selecionada'
-                    : 'instituições selecionadas'}
+                  {selectedBanks.length}{' '}
+                  {selectedBanks.length === 1
+                    ? 'instituição pronta para sincronizar'
+                    : 'instituições prontas para sincronizar'}
                 </p>
               ) : null}
             </>
           ) : (
-            <div
-              className={
-                styles.finishedState
-              }
-            >
+            <div className={styles.finishedState}>
               <Building2
                 size={32}
                 aria-hidden="true"
               />
 
               <h3>
-                Todas as instituições
-                foram adicionadas
+                Todas as instituições foram adicionadas
               </h3>
 
               <p>
-                Não há outros bancos
-                disponíveis na lista
+                Não há outros bancos disponíveis na lista
                 neste momento.
               </p>
             </div>
           )}
         </div>
 
-        <footer
-          className={
-            styles.footer
-          }
-        >
+        <footer className={styles.footer}>
           <Button
             type="button"
             variant="ghost"
@@ -512,30 +393,28 @@ export function AddBankModal({
             Cancelar
           </Button>
 
-          <Button
-            type="button"
-            disabled={
-              selectedBanks.length ===
-                0 ||
-              availableBankOptions.length ===
-                0
-            }
-            onClick={handleAdd}
-          >
-            <Plus
-              size={18}
-              aria-hidden="true"
-            />
-
-            Adicionar{' '}
-            {selectedBanks.length >
-            0
-              ? `(${selectedBanks.length})`
-              : ''}
-          </Button>
+          {remainingSlots > 0 ? (
+            <Button
+              type="button"
+              isLoading={isConnecting}
+              disabled={
+                selectedBanks.length === 0 ||
+                availableBankOptions.length === 0
+              }
+              onClick={handleAdd}
+            >
+              <ShieldCheck
+                size={18}
+                aria-hidden="true"
+              />
+              Conectar Open Finance{' '}
+              {selectedBanks.length > 0
+                ? `(${selectedBanks.length})`
+                : ''}
+            </Button>
+          ) : null}
         </footer>
       </section>
     </div>
   )
 }
-``

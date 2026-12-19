@@ -12,6 +12,7 @@ import {
   Landmark,
   Plus,
   ReceiptText,
+  RefreshCw,
   WalletCards,
 } from 'lucide-react'
 import {
@@ -22,6 +23,8 @@ import {
 
 import { Button } from '../../../components/ui/Button/IndexButton'
 import { routePaths } from '../../../routes/route-paths'
+import { useAuth } from '../../auth/context/AuthContext'
+import { useFinanceData } from '../../finance/context/FinanceDataContext'
 import { CreditCardsList } from '../../cards/components/CreditCardsList/IndexCreditCardsList'
 import { CreditCardForm } from '../../cards/components/CreditCardForm/IndexCreditCardForm'
 import { useCreditCards } from '../../cards/context/CreditCardsContext'
@@ -204,6 +207,13 @@ export function BankDetailsPage() {
   } = useParams<{
     bankId: string
   }>()
+
+  const { user } = useAuth()
+  const {
+    isLoadingData,
+    syncingBankCode,
+    syncBank,
+  } = useFinanceData()
 
   const {
     selectedBanks,
@@ -813,6 +823,16 @@ export function BankDetailsPage() {
       ],
     )
 
+  if (isLoadingData) {
+    return (
+      <main className={styles.page}>
+        <div className={styles.container}>
+          <p>Sincronizando informações da instituição...</p>
+        </div>
+      </main>
+    )
+  }
+
   if (
     !bankId ||
     !bank
@@ -824,6 +844,8 @@ export function BankDetailsPage() {
       />
     )
   }
+
+  const isSyncingThisBank = syncingBankCode === bankId
 
   return (
     <main className={styles.page}>
@@ -843,7 +865,7 @@ export function BankDetailsPage() {
         <header className={styles.header}>
           <div>
             <span className={styles.eyebrow}>
-              Detalhes da instituição
+              Detalhes da instituição • Open Finance
             </span>
 
             <h1>
@@ -851,22 +873,37 @@ export function BankDetailsPage() {
             </h1>
 
             <p>
-              Organize o saldo, os recebimentos, os cartões,
-              as parcelas e os investimentos vinculados a
-              esta instituição.
+              Acompanhe o saldo, os recebimentos, os cartões,
+              as parcelas e os investimentos sincronizados com
+              o SQL Server nesta instituição.
             </p>
           </div>
 
-          <span className={styles.frontendBadge}>
-            Protótipo frontend
-          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            isLoading={isSyncingThisBank}
+            onClick={() => {
+              void syncBank(bankId)
+            }}
+          >
+            <RefreshCw
+              size={17}
+              aria-hidden="true"
+            />
+            Sincronizar Open Finance
+          </Button>
         </header>
 
         <section className={styles.hero}>
           <div className={styles.bankCardWrapper}>
             <BankCard
               bank={bank}
-              holderName="Minha conta"
+              holderName={
+                user?.username
+                  ? `@${user.username}`
+                  : 'Minha conta'
+              }
               showRemoveButton={false}
               showDetailsAction={false}
               showStatus={false}
