@@ -6,11 +6,12 @@ import { env } from '../env/index.js'
 
 const require = createRequire(import.meta.url)
 
-const sql = require(
+export const sql = require(
   'mssql/msnodesqlv8',
 ) as typeof import('mssql')
 
 interface Msnodesqlv8Config {
+  server: string
   connectionString: string
 
   pool: {
@@ -33,6 +34,7 @@ const connectionString = [
 ].join(';')
 
 const databaseConfig: Msnodesqlv8Config = {
+  server: env.DB_SERVER,
   connectionString,
 
   pool: {

@@ -1,30 +1,56 @@
-﻿import 'dotenv/config'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
+import dotenv from 'dotenv'
 import { z } from 'zod'
 
-const environmentSchema = z.object({
-  NODE_ENV: z.enum([
-    'development',
-    'test',
-    'production',
-  ]),
+const currentDir = path.dirname(fileURLToPath(import.meta.url))
+const serverRootEnvPath = path.resolve(currentDir, '../../.env')
 
-  HOST: z.string().min(1),
+dotenv.config({ path: serverRootEnvPath })
+
+const environmentSchema = z.object({
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
+
+  HOST: z.string().min(1).default('127.0.0.1'),
 
   PORT: z.coerce
     .number()
     .int()
     .positive()
-    .max(65535),
+    .max(65535)
+    .default(3333),
 
   DB_SERVER: z.string().min(1),
 
   DB_DATABASE: z.string().min(1),
+
+  JWT_SECRET: z
+    .string()
+    .min(16, 'JWT_SECRET must be at least 16 characters'),
+
+  CORS_ORIGIN: z.string().min(1).default('http://localhost:5173'),
+
+  OPEN_FINANCE_MAX_BANKS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(10)
+    .default(5),
+
+  PLUGGY_API_URL: z
+    .string()
+    .url()
+    .default('https://api.pluggy.ai'),
+
+  PLUGGY_CLIENT_ID: z.string().optional().default(''),
+
+  PLUGGY_CLIENT_SECRET: z.string().optional().default(''),
 })
 
-const parsedEnvironment = environmentSchema.safeParse(
-  process.env,
-)
+const parsedEnvironment = environmentSchema.safeParse(process.env)
 
 if (!parsedEnvironment.success) {
   console.error(
@@ -36,3 +62,9 @@ if (!parsedEnvironment.success) {
 }
 
 export const env = parsedEnvironment.data
+
+export function isPluggyConfigured(): boolean {
+  return Boolean(
+    env.PLUGGY_CLIENT_ID.trim() && env.PLUGGY_CLIENT_SECRET.trim(),
+  )
+}

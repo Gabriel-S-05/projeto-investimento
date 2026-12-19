@@ -1,0 +1,11 @@
+export type InstallmentCategory =
+  | 'electronics'
+  | 'home'
+  | 'education'
+  | 'health'
+  | 'transport'
+  | 'travel'
+  | 'clothing'
+  | 'services'
+  | 'subscriptions'
+  | 'other'
