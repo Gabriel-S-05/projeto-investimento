@@ -60,6 +60,11 @@ export interface NormalizedTransaction {
 export interface NormalizedInvestment {
   externalId: string
   name: string
+  rawType: string | null
+  subtype: string | null
+  issuer: string | null
+  rateDescription: string | null
+  code: string | null
   category:
     | 'treasury'
     | 'cdb'
@@ -89,6 +94,14 @@ export interface NormalizedInvestment {
   notes: string | null
 }
 
+export interface NormalizedReservedBalance {
+  externalId: string
+  name: string
+  currencyCode: string
+  amountInCents: number
+  rateDescription: string | null
+}
+
 export interface OpenFinanceSnapshot {
   provider: 'PLUGGY' | 'PLUGGY_SIMULATOR'
   itemId: string
@@ -97,6 +110,7 @@ export interface OpenFinanceSnapshot {
   bankName: string
   status: string
   accounts: NormalizedBankAccount[]
+  reservedBalances: NormalizedReservedBalance[]
   creditCards: NormalizedCreditCard[]
   transactions: NormalizedTransaction[]
   investments: NormalizedInvestment[]
@@ -224,6 +238,19 @@ interface PluggyItemResponse {
   }
 }
 
+interface PluggyReservedBalanceItem {
+  name?: string | null
+  identification?: string | null
+  availableAmounts?: Array<{
+    amount?: number | null
+    currencyCode?: string | null
+    remuneration?: {
+      indexer?: string | null
+      postFixedIndexerPercentage?: number | null
+    } | null
+  }> | null
+}
+
 interface PluggyAccountResponse {
   id: string
   type: 'BANK' | 'CREDIT'
@@ -232,6 +259,11 @@ interface PluggyAccountResponse {
   marketingName?: string | null
   balance: number
   currencyCode: string
+  bankData?: {
+    automaticallyInvestedBalance?: number | null
+    hasReservedBalance?: boolean | null
+    reservedBalances?: PluggyReservedBalanceItem[] | null
+  } | null
   creditData?: {
     level?: string | null
     balanceCloseDate?: string | null
@@ -259,11 +291,47 @@ interface PluggyInvestmentResponse {
   name: string
   type: string
   subtype?: string | null
+  code?: string | null
+  isin?: string | null
+  issuer?: string | null
+  rate?: number | null
+  rateType?: string | null
+  fixedAnnualRate?: number | null
+  annualRate?: number | null
   balance: number
   amountOriginal?: number | null
+  purchaseDate?: string | null
+  issueDate?: string | null
   date?: string | null
   dueDate?: string | null
   status?: string | null
+}
+
+function formatInvestmentRate(
+  inv: PluggyInvestmentResponse,
+): string | null {
+  if (inv.rate && inv.rate > 0 && inv.rateType) {
+    const formatted = Number(inv.rate.toFixed(2)).toLocaleString(
+      'pt-BR',
+    )
+    return `${formatted}% ${inv.rateType}`
+  }
+
+  if (inv.fixedAnnualRate && inv.fixedAnnualRate > 0) {
+    const formatted = Number(
+      inv.fixedAnnualRate.toFixed(2),
+    ).toLocaleString('pt-BR')
+    return `${formatted}% a.a.`
+  }
+
+  if (inv.annualRate && inv.annualRate > 0) {
+    const formatted = Number(
+      inv.annualRate.toFixed(2),
+    ).toLocaleString('pt-BR')
+    return `${formatted}% a.a.`
+  }
+
+  return null
 }
 
 function toCents(value: number | null | undefined): number {
@@ -402,6 +470,7 @@ export async function fetchRealPluggySnapshot(
   )
 
   const accounts: NormalizedBankAccount[] = []
+  const reservedBalances: NormalizedReservedBalance[] = []
   const creditCards: NormalizedCreditCard[] = []
   const transactions: NormalizedTransaction[] = []
 
@@ -409,6 +478,40 @@ export async function fetchRealPluggySnapshot(
 
   for (const acc of accountsResponse.results) {
     const cleanAccName = (acc.name || '').trim()
+
+    if (
+      acc.type === 'BANK' &&
+      acc.bankData?.reservedBalances &&
+      Array.isArray(acc.bankData.reservedBalances)
+    ) {
+      for (const [idx, rb] of acc.bankData.reservedBalances.entries()) {
+        const firstAmount = rb.availableAmounts?.[0]
+        const amountVal = firstAmount?.amount ?? 0
+        const indexer = firstAmount?.remuneration?.indexer
+        const pctMultiplier =
+          firstAmount?.remuneration
+            ?.postFixedIndexerPercentage
+
+        let rateDesc: string | null = null
+        if (indexer && pctMultiplier && pctMultiplier > 0) {
+          const pct = Math.round(pctMultiplier * 100)
+          rateDesc = `${pct}% do ${indexer}`
+        }
+
+        reservedBalances.push({
+          externalId:
+            rb.identification ||
+            `${acc.id}_rb_${idx}`,
+          name: (rb.name || 'Saldo reservado').trim(),
+          currencyCode:
+            firstAmount?.currencyCode ||
+            acc.currencyCode ||
+            'BRL',
+          amountInCents: toCents(amountVal),
+          rateDescription: rateDesc,
+        })
+      }
+    }
 
     if (acc.type === 'CREDIT') {
       const totalLimit =
@@ -514,13 +617,18 @@ export async function fetchRealPluggySnapshot(
     investmentsResponse.results.map((inv) => {
       const currentCents = toCents(inv.balance)
       const investedCents =
-        inv.amountOriginal != null
+        inv.amountOriginal != null && inv.amountOriginal > 0
           ? toCents(inv.amountOriginal)
           : currentCents
 
       return {
         externalId: inv.id,
         name: inv.name,
+        rawType: inv.type || null,
+        subtype: inv.subtype || null,
+        issuer: inv.issuer || null,
+        rateDescription: formatInvestmentRate(inv),
+        code: inv.code || inv.isin || null,
         category: mapInvestmentCategory(
           inv.type,
           inv.subtype,
@@ -533,8 +641,10 @@ export async function fetchRealPluggySnapshot(
             : 'active',
         investedAmountInCents: investedCents,
         currentAmountInCents: currentCents,
-        applicationDate: toIsoDateOnly(inv.date),
-        referenceDate: today,
+        applicationDate: toIsoDateOnly(
+          inv.purchaseDate ?? inv.issueDate ?? inv.date,
+        ),
+        referenceDate: toIsoDateOnly(inv.date ?? today),
         maturityDate: inv.dueDate
           ? toIsoDateOnly(inv.dueDate)
           : null,
@@ -550,6 +660,7 @@ export async function fetchRealPluggySnapshot(
     bankName: resolvedBank.name,
     status: item.status || 'CONNECTED',
     accounts,
+    reservedBalances,
     creditCards,
     transactions,
     investments,
@@ -621,6 +732,7 @@ export function generateSimulatedSnapshot(
         referenceDate: todayIso,
       },
     ],
+    reservedBalances: [],
     creditCards: [
       {
         externalId: cardExtId,
@@ -700,6 +812,11 @@ export function generateSimulatedSnapshot(
       {
         externalId: `sim_inv_cdb_${itemId}`,
         name: `CDB Liquidez Diária 102% CDI - ${bank.shortName}`,
+        rawType: 'FIXED_INCOME',
+        subtype: 'CDB',
+        issuer: bank.name,
+        rateDescription: '102% CDI',
+        code: null,
         category: 'cdb',
         liquidity: 'daily',
         status: 'active',

@@ -19,6 +19,8 @@ import {
 } from '../../../routes/route-paths'
 import { useAuth } from '../../auth/context/AuthContext'
 import { useFinanceData } from '../../finance/context/FinanceDataContext'
+import { PluggyInvestmentsPanel } from '../../investments/components/PluggyInvestmentsPanel/PluggyInvestmentsPanel'
+import { useInvestments } from '../../investments/context/InvestmentsContext'
 import { AddBankModal } from '../components/AddBankModal/IndexAddBankModal'
 import { BankCard } from '../components/BankCard/IndexBankCard'
 import { RemoveBankModal } from '../components/RemoveBankModal/IndexRemoveBankModal'
@@ -47,6 +49,7 @@ export function BanksPage() {
     connectByItemId,
   } = useFinanceData()
   const { getAccountDetails } = useBankDetails()
+  const { getTotalCurrentAmountInCents } = useInvestments()
 
   const [isAddBankModalOpen, setIsAddBankModalOpen] =
     useState(false)
@@ -236,13 +239,13 @@ export function BanksPage() {
               {formatCurrency(summary.netWorthInCents)}
             </strong>
             <span className={styles.kpiHint}>
-              Saldos + investimentos ativos
+              Contas + cofrinhos + investimentos
             </span>
           </article>
 
           <article className={styles.kpiCard}>
             <span className={styles.kpiLabel}>
-              Saldo em contas
+              Saldo livre em contas
             </span>
             <strong className={styles.kpiValue}>
               {formatCurrency(summary.totalBalanceInCents)}
@@ -254,17 +257,22 @@ export function BanksPage() {
 
           <article className={styles.kpiCard}>
             <span className={styles.kpiLabel}>
-              Investimentos ativos
+              Investimentos & Cofrinhos
             </span>
             <strong className={styles.kpiValue}>
               {formatCurrency(
-                summary.totalInvestmentsCurrentInCents,
+                summary.totalInvestmentsCurrentInCents +
+                  (summary.totalReservedInCents ?? 0),
               )}
             </strong>
             <span className={styles.kpiHint}>
-              Rendimento:{' '}
+              Invest.:{' '}
               {formatCurrency(
-                summary.investmentsProfitLossInCents,
+                summary.totalInvestmentsCurrentInCents,
+              )}{' '}
+              • Cofrinhos:{' '}
+              {formatCurrency(
+                summary.totalReservedInCents ?? 0,
               )}
             </span>
           </article>
@@ -362,12 +370,41 @@ export function BanksPage() {
         >
           {selectedBanks.map((bank) => {
             const acc = getAccountDetails(bank.value)
+            const bankInvCents =
+              getTotalCurrentAmountInCents(bank.value)
+            const bankReservedCents = (
+              overview?.reservedBalances ?? []
+            )
+              .filter((rb) => rb.bankId === bank.value)
+              .reduce(
+                (sum, rb) => sum + rb.amountInCents,
+                0,
+              )
+
             const isSyncing =
               syncingBankCode === bank.value
+
+            const extraParts: string[] = []
+            if (acc) {
+              extraParts.push(
+                `Conta: ${formatCurrency(acc.currentBalanceInCents)}`,
+              )
+            }
+            if (bankReservedCents > 0) {
+              extraParts.push(
+                `Cofrinho: ${formatCurrency(bankReservedCents)}`,
+              )
+            }
+            if (bankInvCents > 0) {
+              extraParts.push(
+                `Invest.: ${formatCurrency(bankInvCents)}`,
+              )
+            }
+
             const statusText = isSyncing
               ? 'Sincronizando Open Finance...'
-              : acc
-                ? `Saldo: ${formatCurrency(acc.currentBalanceInCents)}`
+              : extraParts.length > 0
+                ? extraParts.join(' • ')
                 : 'Aguardando sincronização'
 
             return (
@@ -433,6 +470,18 @@ export function BanksPage() {
           ) : null}
         </section>
       )}
+
+      {hasSelectedBanks && overview ? (
+        <div style={{ marginTop: 36 }}>
+          <PluggyInvestmentsPanel
+            investments={overview.investments}
+            reservedBalances={
+              overview.reservedBalances ?? []
+            }
+            showBankBadge
+          />
+        </div>
+      ) : null}
 
       <AddBankModal
         isOpen={isAddBankModalOpen}

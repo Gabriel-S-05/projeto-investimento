@@ -148,6 +148,7 @@ export async function financeRoutes(
         incomesRes,
         installmentsRes,
         investmentsRes,
+        reservedRes,
         transactionsRes,
       ] = await Promise.all([
         pool
@@ -325,6 +326,11 @@ export async function financeRoutes(
             id: string
             bank_code: string
             name: string
+            raw_type: string | null
+            subtype: string | null
+            issuer: string | null
+            rate_description: string | null
+            code: string | null
             category: string
             liquidity: string
             status: string
@@ -342,6 +348,11 @@ export async function financeRoutes(
               inv.id,
               c.bank_code,
               inv.name,
+              inv.raw_type,
+              inv.subtype,
+              inv.issuer,
+              inv.rate_description,
+              inv.code,
               inv.category,
               inv.liquidity,
               inv.status,
@@ -358,7 +369,34 @@ export async function financeRoutes(
             INNER JOIN dbo.bank_connections c
               ON c.id = inv.bank_connection_id
             WHERE inv.user_id = @userId
-            ORDER BY inv.current_amount_in_cents DESC;
+            ORDER BY inv.current_amount_in_cents DESC, inv.name ASC;
+          `),
+
+        pool
+          .request()
+          .input('userId', sql.UniqueIdentifier, userId)
+          .query<{
+            id: string
+            bank_code: string
+            name: string
+            currency_code: string
+            amount_in_cents: string | number
+            rate_description: string | null
+            updated_at: Date
+          }>(`
+            SELECT
+              rb.id,
+              c.bank_code,
+              rb.name,
+              rb.currency_code,
+              rb.amount_in_cents,
+              rb.rate_description,
+              rb.updated_at
+            FROM dbo.reserved_balances rb
+            INNER JOIN dbo.bank_connections c
+              ON c.id = rb.bank_connection_id
+            WHERE rb.user_id = @userId
+            ORDER BY rb.amount_in_cents DESC, rb.name ASC;
           `),
 
         pool
@@ -476,6 +514,11 @@ export async function financeRoutes(
           id: inv.id,
           bankId: inv.bank_code,
           name: inv.name,
+          rawType: inv.raw_type,
+          subtype: inv.subtype,
+          issuer: inv.issuer,
+          rateDescription: inv.rate_description,
+          code: inv.code,
           category: inv.category,
           liquidity: inv.liquidity,
           status: inv.status,
@@ -497,6 +540,18 @@ export async function financeRoutes(
         }),
       )
 
+      const reservedBalances = reservedRes.recordset.map(
+        (rb) => ({
+          id: rb.id,
+          bankId: rb.bank_code,
+          name: rb.name,
+          currencyCode: rb.currency_code,
+          amountInCents: toNumber(rb.amount_in_cents),
+          rateDescription: rb.rate_description,
+          updatedAt: rb.updated_at,
+        }),
+      )
+
       const recentTransactions =
         transactionsRes.recordset.map((t) => ({
           id: t.id,
@@ -514,6 +569,10 @@ export async function financeRoutes(
 
       const totalBalanceInCents = accounts.reduce(
         (sum, a) => sum + a.currentBalanceInCents,
+        0,
+      )
+      const totalReservedInCents = reservedBalances.reduce(
+        (sum, rb) => sum + rb.amountInCents,
         0,
       )
       const totalInvestedInCents = investments
@@ -569,6 +628,7 @@ export async function financeRoutes(
           connectedBanksCount:
             connectionsRes.recordset.length,
           totalBalanceInCents,
+          totalReservedInCents,
           totalInvestedInCents,
           totalInvestmentsCurrentInCents,
           investmentsProfitLossInCents:
@@ -576,6 +636,7 @@ export async function financeRoutes(
             totalInvestedInCents,
           netWorthInCents:
             totalBalanceInCents +
+            totalReservedInCents +
             totalInvestmentsCurrentInCents,
           totalCreditLimitInCents,
           totalCreditUsedInCents,
@@ -585,6 +646,7 @@ export async function financeRoutes(
           activeInstallmentsMonthlyInCents,
         },
         accounts,
+        reservedBalances,
         cards,
         incomes,
         installments,

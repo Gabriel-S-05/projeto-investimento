@@ -690,7 +690,7 @@ export async function persistOpenFinanceSnapshot(
     }
   }
 
-  // 5. Upsert investments
+  // 5. Upsert investments (com metadados ricos do Pluggy: raw_type, subtype, issuer, rate_description, code)
   for (const inv of snapshot.investments) {
     await pool
       .request()
@@ -710,6 +710,15 @@ export async function persistOpenFinanceSnapshot(
         sql.NVarChar(180),
         inv.name.slice(0, 180),
       )
+      .input('rawType', sql.NVarChar(50), inv.rawType)
+      .input('subtype', sql.NVarChar(50), inv.subtype)
+      .input('issuer', sql.NVarChar(160), inv.issuer)
+      .input(
+        'rateDesc',
+        sql.NVarChar(100),
+        inv.rateDescription,
+      )
+      .input('code', sql.NVarChar(60), inv.code)
       .input('category', sql.NVarChar(40), inv.category)
       .input('liquidity', sql.NVarChar(30), inv.liquidity)
       .input('status', sql.NVarChar(20), inv.status)
@@ -736,11 +745,17 @@ export async function persistOpenFinanceSnapshot(
         WHEN MATCHED THEN
           UPDATE SET
             name = @name,
+            raw_type = @rawType,
+            subtype = @subtype,
+            issuer = @issuer,
+            rate_description = @rateDesc,
+            code = @code,
             category = @category,
             liquidity = @liquidity,
             status = @status,
             invested_amount_in_cents = @investedAmount,
             current_amount_in_cents = @currentAmount,
+            application_date = @appDate,
             reference_date = @refDate,
             maturity_date = @matDate,
             notes = @notes,
@@ -751,6 +766,11 @@ export async function persistOpenFinanceSnapshot(
             bank_connection_id,
             pluggy_investment_id,
             name,
+            raw_type,
+            subtype,
+            issuer,
+            rate_description,
+            code,
             category,
             liquidity,
             status,
@@ -767,6 +787,11 @@ export async function persistOpenFinanceSnapshot(
             @connectionId,
             @externalId,
             @name,
+            @rawType,
+            @subtype,
+            @issuer,
+            @rateDesc,
+            @code,
             @category,
             @liquidity,
             @status,
@@ -777,6 +802,68 @@ export async function persistOpenFinanceSnapshot(
             @matDate,
             @notes,
             'OPEN_FINANCE'
+          );
+      `)
+  }
+
+  // 6. Upsert reserved_balances (Cofrinhos / Saldo Reservado ex: Mercado Pago Cofrinho da virada)
+  for (const rb of snapshot.reservedBalances) {
+    await pool
+      .request()
+      .input('userId', sql.UniqueIdentifier, userId)
+      .input(
+        'connectionId',
+        sql.UniqueIdentifier,
+        connectionId,
+      )
+      .input(
+        'externalId',
+        sql.NVarChar(160),
+        rb.externalId,
+      )
+      .input(
+        'name',
+        sql.NVarChar(160),
+        rb.name.slice(0, 160),
+      )
+      .input('currency', sql.Char(3), rb.currencyCode)
+      .input('amount', sql.BigInt, rb.amountInCents)
+      .input(
+        'rateDesc',
+        sql.NVarChar(100),
+        rb.rateDescription,
+      )
+      .query(`
+        MERGE dbo.reserved_balances AS target
+        USING (
+          SELECT @externalId AS pluggy_reserved_id
+        ) AS source
+        ON target.pluggy_reserved_id = source.pluggy_reserved_id
+        WHEN MATCHED THEN
+          UPDATE SET
+            name = @name,
+            currency_code = @currency,
+            amount_in_cents = @amount,
+            rate_description = @rateDesc,
+            updated_at = SYSUTCDATETIME()
+        WHEN NOT MATCHED THEN
+          INSERT (
+            user_id,
+            bank_connection_id,
+            pluggy_reserved_id,
+            name,
+            currency_code,
+            amount_in_cents,
+            rate_description
+          )
+          VALUES (
+            @userId,
+            @connectionId,
+            @externalId,
+            @name,
+            @currency,
+            @amount,
+            @rateDesc
           );
       `)
   }

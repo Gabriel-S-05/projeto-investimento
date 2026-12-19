@@ -45,11 +45,9 @@ import { InstallmentForm } from '../../installments/components/InstallmentForm/I
 import { useInstallments } from '../../installments/context/InstallmentsContext'
 import type { InstallmentFormValues, InstallmentPurchase } from '../../installments/types/installment'
 import { InvestmentForm } from '../../investments/components/InvestmentForm/IndexInvestForm'
+import { PluggyInvestmentsPanel } from '../../investments/components/PluggyInvestmentsPanel/PluggyInvestmentsPanel'
 import { useInvestments } from '../../investments/context/InvestmentsContext'
-import {
-  investmentCategories,
-  type InvestmentFormValues,
-} from '../../investments/types/investment'
+import type { InvestmentFormValues } from '../../investments/types/investment'
 import { AddBalanceModal } from '../components/AddBalanceModal/IndexAddBalanceModal'
 import { BankCard } from '../components/BankCard/IndexBankCard'
 import { useBankDetails } from '../context/BankDetailsContext'
@@ -216,6 +214,7 @@ export function BankDetailsPage() {
 
   const { user } = useAuth()
   const {
+    overview,
     isLoadingData,
     syncingBankCode,
     syncBank,
@@ -344,6 +343,20 @@ export function BankDetailsPage() {
           bankId,
         )
       : 0
+
+  const bankReservedBalances = (
+    overview?.reservedBalances ?? []
+  ).filter((rb) => rb.bankId === bankId)
+
+  const totalReservedInBankCents =
+    bankReservedBalances.reduce(
+      (sum, rb) => sum + rb.amountInCents,
+      0,
+    )
+
+  const combinedInvestedAndReservedCents =
+    totalCurrentInvestmentInCents +
+    totalReservedInBankCents
 
   const investmentSummary =
     bankId
@@ -1018,13 +1031,17 @@ export function BankDetailsPage() {
 
               <article className={styles.summaryItem}>
                 <span>
-                  Total investido
+                  {totalReservedInBankCents > 0 &&
+                  activeInvestments.length === 0
+                    ? 'Reservado (Cofrinhos)'
+                    : 'Investido / Reservado'}
                 </span>
 
                 <strong>
-                  {activeInvestments.length > 0
+                  {activeInvestments.length > 0 ||
+                  bankReservedBalances.length > 0
                     ? formatCurrency(
-                        totalCurrentInvestmentInCents,
+                        combinedInvestedAndReservedCents,
                       )
                     : 'Não informado'}
                 </strong>
@@ -1049,6 +1066,12 @@ export function BankDetailsPage() {
             </Button>
           </div>
         </section>
+
+        <PluggyInvestmentsPanel
+          investments={investments}
+          reservedBalances={bankReservedBalances}
+          onAddInvestment={openInvestmentForm}
+        />
 
         <section
           className={styles.content}
@@ -1231,82 +1254,6 @@ export function BankDetailsPage() {
             handleAdvanceInstallment
           }
         />
-
-        {investments.length > 0 ? (
-          <section
-            className={styles.investmentsSection}
-            aria-labelledby="bank-investments-title"
-          >
-            <div className={styles.investmentsHeader}>
-              <div>
-                <span className={styles.eyebrow}>
-                  Patrimônio aplicado
-                </span>
-                <h2 id="bank-investments-title">
-                  Investimentos em {bank.label}
-                </h2>
-              </div>
-
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={openInvestmentForm}
-              >
-                <Plus
-                  size={17}
-                  aria-hidden="true"
-                />
-                Novo investimento
-              </Button>
-            </div>
-
-            <div className={styles.investmentsGrid}>
-              {investments.map((inv) => {
-                const catLabel =
-                  investmentCategories.find(
-                    (c) => c.value === inv.category,
-                  )?.label ?? inv.category
-
-                return (
-                  <article
-                    key={inv.id}
-                    className={styles.investmentCard}
-                  >
-                    <span
-                      className={styles.investmentCategory}
-                    >
-                      {catLabel}
-                    </span>
-
-                    <h3>{inv.name}</h3>
-
-                    <div
-                      className={styles.investmentMetrics}
-                    >
-                      <div>
-                        <span>Valor aplicado</span>
-                        <strong>
-                          {formatCurrency(
-                            inv.investedAmountInCents,
-                          )}
-                        </strong>
-                      </div>
-
-                      <div style={{ textAlign: 'right' }}>
-                        <span>Saldo atual</span>
-                        <strong>
-                          {formatCurrency(
-                            inv.currentAmountInCents,
-                          )}
-                        </strong>
-                      </div>
-                    </div>
-                  </article>
-                )
-              })}
-            </div>
-          </section>
-        ) : null}
 
         <aside className={styles.securityNotice}>
           <WalletCards

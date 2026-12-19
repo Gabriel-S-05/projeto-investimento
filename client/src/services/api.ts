@@ -173,11 +173,22 @@ export interface ApiTransactionItem {
   notes: string | null
 }
 
+export interface ApiReservedBalanceItem {
+  id: string
+  bankId: string
+  name: string
+  currencyCode: string
+  amountInCents: number
+  rateDescription: string | null
+  updatedAt: string
+}
+
 export interface FinanceOverviewResponse {
   banks: ApiBankConnection[]
   summary: {
     connectedBanksCount: number
     totalBalanceInCents: number
+    totalReservedInCents?: number
     totalInvestedInCents: number
     totalInvestmentsCurrentInCents: number
     investmentsProfitLossInCents: number
@@ -192,6 +203,7 @@ export interface FinanceOverviewResponse {
   accounts: Array<
     BankAccountDetails & { id: string; origin: string }
   >
+  reservedBalances?: ApiReservedBalanceItem[]
   cards: CreditCard[]
   incomes: IncomeSource[]
   installments: InstallmentPurchase[]

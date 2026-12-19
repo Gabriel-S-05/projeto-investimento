@@ -173,6 +173,44 @@ BEGIN
     WHERE pluggy_investment_id IS NOT NULL;
 END;
 
+-- Colunas ricas de metadados de investimentos do Open Finance (Pluggy)
+IF COL_LENGTH('dbo.investments', 'raw_type') IS NULL
+  ALTER TABLE dbo.investments ADD raw_type NVARCHAR(50) NULL;
+
+IF COL_LENGTH('dbo.investments', 'subtype') IS NULL
+  ALTER TABLE dbo.investments ADD subtype NVARCHAR(50) NULL;
+
+IF COL_LENGTH('dbo.investments', 'issuer') IS NULL
+  ALTER TABLE dbo.investments ADD issuer NVARCHAR(160) NULL;
+
+IF COL_LENGTH('dbo.investments', 'rate_description') IS NULL
+  ALTER TABLE dbo.investments ADD rate_description NVARCHAR(100) NULL;
+
+IF COL_LENGTH('dbo.investments', 'code') IS NULL
+  ALTER TABLE dbo.investments ADD code NVARCHAR(60) NULL;
+
+-- Tabela de Saldo Reservado / Cofrinhos / Caixinhas (ex: Mercado Pago Cofrinho da virada)
+IF OBJECT_ID('dbo.reserved_balances', 'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.reserved_balances (
+    id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_reserved_balances PRIMARY KEY DEFAULT NEWID(),
+    user_id UNIQUEIDENTIFIER NOT NULL,
+    bank_connection_id UNIQUEIDENTIFIER NOT NULL,
+    pluggy_reserved_id NVARCHAR(160) NOT NULL,
+    name NVARCHAR(160) NOT NULL,
+    currency_code CHAR(3) NOT NULL CONSTRAINT DF_reserved_balances_currency DEFAULT 'BRL',
+    amount_in_cents BIGINT NOT NULL CONSTRAINT DF_reserved_balances_amount DEFAULT 0,
+    rate_description NVARCHAR(100) NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_reserved_balances_created_at DEFAULT SYSUTCDATETIME(),
+    updated_at DATETIME2 NOT NULL CONSTRAINT DF_reserved_balances_updated_at DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT FK_reserved_balances_connection FOREIGN KEY (bank_connection_id)
+      REFERENCES dbo.bank_connections(id) ON DELETE CASCADE
+  );
+
+  CREATE UNIQUE INDEX UX_reserved_balances_pluggy_id
+    ON dbo.reserved_balances(pluggy_reserved_id);
+END;
+
 IF OBJECT_ID('dbo.transactions', 'U') IS NULL
 BEGIN
   CREATE TABLE dbo.transactions (

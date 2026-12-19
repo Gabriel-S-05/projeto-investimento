@@ -109,6 +109,11 @@ export interface Investment {
   bankId: string
 
   name: string
+  rawType?: string | null
+  subtype?: string | null
+  issuer?: string | null
+  rateDescription?: string | null
+  code?: string | null
   category: InvestmentCategory
   liquidity: InvestmentLiquidity
   status: InvestmentStatus
