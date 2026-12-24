@@ -10,11 +10,23 @@ BEGIN
     username NVARCHAR(30) NOT NULL CONSTRAINT UQ_users_username UNIQUE,
     email NVARCHAR(255) NOT NULL CONSTRAINT UQ_users_email UNIQUE,
     password_hash NVARCHAR(255) NOT NULL,
+    profession NVARCHAR(100) NULL,
+    job_role NVARCHAR(80) NULL,
+    monthly_salary_in_cents BIGINT NULL,
     max_bank_connections INT NOT NULL CONSTRAINT DF_users_max_banks DEFAULT 5,
     created_at DATETIME2 NOT NULL CONSTRAINT DF_users_created_at DEFAULT SYSUTCDATETIME(),
     updated_at DATETIME2 NOT NULL CONSTRAINT DF_users_updated_at DEFAULT SYSUTCDATETIME()
   );
 END;
+
+IF COL_LENGTH('dbo.users', 'profession') IS NULL
+  ALTER TABLE dbo.users ADD profession NVARCHAR(100) NULL;
+
+IF COL_LENGTH('dbo.users', 'job_role') IS NULL
+  ALTER TABLE dbo.users ADD job_role NVARCHAR(80) NULL;
+
+IF COL_LENGTH('dbo.users', 'monthly_salary_in_cents') IS NULL
+  ALTER TABLE dbo.users ADD monthly_salary_in_cents BIGINT NULL;
 
 IF OBJECT_ID('dbo.bank_connections', 'U') IS NULL
 BEGIN
@@ -241,4 +253,62 @@ BEGIN
 
   CREATE INDEX IX_transactions_user_date
     ON dbo.transactions(user_id, occurred_on DESC);
+END;
+
+-- Despesas Fixas / Compromissos Mensais do Usuário (ex: Faculdade, Inglês, Material, Internet)
+IF OBJECT_ID('dbo.fixed_expenses', 'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.fixed_expenses (
+    id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_fixed_expenses PRIMARY KEY DEFAULT NEWID(),
+    user_id UNIQUEIDENTIFIER NOT NULL,
+    title NVARCHAR(160) NOT NULL,
+    category NVARCHAR(50) NOT NULL CONSTRAINT DF_fixed_expenses_category DEFAULT 'other',
+    amount_in_cents BIGINT NOT NULL,
+    due_day TINYINT NULL,
+    status NVARCHAR(20) NOT NULL CONSTRAINT DF_fixed_expenses_status DEFAULT 'active',
+    notes NVARCHAR(400) NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_fixed_expenses_created_at DEFAULT SYSUTCDATETIME(),
+    updated_at DATETIME2 NOT NULL CONSTRAINT DF_fixed_expenses_updated_at DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT FK_fixed_expenses_user FOREIGN KEY (user_id)
+      REFERENCES dbo.users(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IX_fixed_expenses_user_status
+    ON dbo.fixed_expenses(user_id, status);
+END;
+
+-- Memória Evolutiva de Longo Prazo do Agente de IA Python
+IF OBJECT_ID('dbo.ai_memories', 'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.ai_memories (
+    id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ai_memories PRIMARY KEY DEFAULT NEWID(),
+    user_id UNIQUEIDENTIFIER NOT NULL,
+    category NVARCHAR(50) NOT NULL CONSTRAINT DF_ai_memories_category DEFAULT 'goal',
+    fact NVARCHAR(600) NOT NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_ai_memories_created_at DEFAULT SYSUTCDATETIME(),
+    updated_at DATETIME2 NOT NULL CONSTRAINT DF_ai_memories_updated_at DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT FK_ai_memories_user FOREIGN KEY (user_id)
+      REFERENCES dbo.users(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IX_ai_memories_user
+    ON dbo.ai_memories(user_id, updated_at DESC);
+END;
+
+-- Histórico Persistente de Conversas com o Agente de IA Python
+IF OBJECT_ID('dbo.ai_chat_messages', 'U') IS NULL
+BEGIN
+  CREATE TABLE dbo.ai_chat_messages (
+    id UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_ai_chat_messages PRIMARY KEY DEFAULT NEWID(),
+    user_id UNIQUEIDENTIFIER NOT NULL,
+    role NVARCHAR(20) NOT NULL, -- 'user' | 'assistant'
+    content NVARCHAR(MAX) NOT NULL,
+    tools_used NVARCHAR(500) NULL,
+    created_at DATETIME2 NOT NULL CONSTRAINT DF_ai_chat_messages_created_at DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT FK_ai_chat_messages_user FOREIGN KEY (user_id)
+      REFERENCES dbo.users(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IX_ai_chat_messages_user_date
+    ON dbo.ai_chat_messages(user_id, created_at ASC);
 END;
