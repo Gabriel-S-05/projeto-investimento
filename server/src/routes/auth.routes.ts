@@ -44,6 +44,27 @@ const registerBodySchema = z.object({
     )
     .regex(/[0-9]/, 'Inclua pelo menos um número.'),
 
+  profession: z
+    .string()
+    .trim()
+    .max(100)
+    .nullable()
+    .optional(),
+
+  jobRole: z
+    .string()
+    .trim()
+    .max(80)
+    .nullable()
+    .optional(),
+
+  monthlySalaryInCents: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .optional(),
+
   banks: z
     .array(z.string().trim().min(1))
     .max(
@@ -65,11 +86,35 @@ const loginBodySchema = z.object({
     .min(8, 'A senha precisa ter pelo menos 8 caracteres.'),
 })
 
+const updateProfileSchema = z.object({
+  profession: z
+    .string()
+    .trim()
+    .max(100)
+    .nullable()
+    .optional(),
+  jobRole: z
+    .string()
+    .trim()
+    .max(80)
+    .nullable()
+    .optional(),
+  monthlySalaryInCents: z
+    .number()
+    .int()
+    .nonnegative()
+    .nullable()
+    .optional(),
+})
+
 interface UserRow {
   id: string
   username: string
   email: string
   password_hash: string
+  profession: string | null
+  job_role: string | null
+  monthly_salary_in_cents: string | number | null
   max_bank_connections: number
   created_at: Date
 }
@@ -82,6 +127,40 @@ interface BankConnectionSummaryRow {
   status: string
   pluggy_item_id: string | null
   last_synced_at: Date | null
+}
+
+function toNullableNumber(
+  val: string | number | null | undefined,
+): number | null {
+  if (val == null) return null
+  return typeof val === 'number' ? val : Number(val)
+}
+
+function serializeUser(
+  user: UserRow,
+  connectionsCount?: number,
+) {
+  return {
+    id: user.id,
+    username: user.username,
+    email: user.email,
+    profession: user.profession ?? null,
+    jobRole: user.job_role ?? null,
+    monthlySalaryInCents: toNullableNumber(
+      user.monthly_salary_in_cents,
+    ),
+    maxBankConnections: user.max_bank_connections,
+    ...(connectionsCount !== undefined
+      ? {
+          connectedBanksCount: connectionsCount,
+          remainingBankSlots: Math.max(
+            0,
+            user.max_bank_connections - connectionsCount,
+          ),
+        }
+      : {}),
+    createdAt: user.created_at,
+  }
 }
 
 export async function authRoutes(
@@ -103,7 +182,15 @@ export async function authRoutes(
       })
     }
 
-    const { username, email, password, banks } = parsed.data
+    const {
+      username,
+      email,
+      password,
+      profession,
+      jobRole,
+      monthlySalaryInCents,
+      banks,
+    } = parsed.data
     const uniqueBankCodes = [
       ...new Set(
         banks.map((code) => code.toLowerCase()),
@@ -171,6 +258,21 @@ export async function authRoutes(
         passwordHash,
       )
       .input(
+        'profession',
+        sql.NVarChar(100),
+        profession?.trim() || null,
+      )
+      .input(
+        'jobRole',
+        sql.NVarChar(80),
+        jobRole?.trim() || null,
+      )
+      .input(
+        'salary',
+        sql.BigInt,
+        monthlySalaryInCents ?? null,
+      )
+      .input(
         'maxBanks',
         sql.Int,
         env.OPEN_FINANCE_MAX_BANKS,
@@ -180,6 +282,9 @@ export async function authRoutes(
           username,
           email,
           password_hash,
+          profession,
+          job_role,
+          monthly_salary_in_cents,
           max_bank_connections
         )
         OUTPUT
@@ -187,12 +292,18 @@ export async function authRoutes(
           INSERTED.username,
           INSERTED.email,
           INSERTED.password_hash,
+          INSERTED.profession,
+          INSERTED.job_role,
+          INSERTED.monthly_salary_in_cents,
           INSERTED.max_bank_connections,
           INSERTED.created_at
         VALUES (
           @username,
           @email,
           @passwordHash,
+          @profession,
+          @jobRole,
+          @salary,
           @maxBanks
         );
       `)
@@ -269,14 +380,7 @@ export async function authRoutes(
 
     return reply.status(201).send({
       token,
-      user: {
-        id: createdUser.id,
-        username: createdUser.username,
-        email: createdUser.email,
-        maxBankConnections:
-          createdUser.max_bank_connections,
-        createdAt: createdUser.created_at,
-      },
+      user: serializeUser(createdUser),
       banks: createdConnections.map((conn) => ({
         id: conn.id,
         bankCode: conn.bank_code,
@@ -314,6 +418,9 @@ export async function authRoutes(
           username,
           email,
           password_hash,
+          profession,
+          job_role,
+          monthly_salary_in_cents,
           max_bank_connections,
           created_at
         FROM dbo.users
@@ -369,13 +476,7 @@ export async function authRoutes(
 
     return reply.status(200).send({
       token,
-      user: {
-        id: user.id,
-        username: user.username,
-        email: user.email,
-        maxBankConnections: user.max_bank_connections,
-        createdAt: user.created_at,
-      },
+      user: serializeUser(user),
       banks: connectionsResult.recordset.map((conn) => ({
         id: conn.id,
         bankCode: conn.bank_code,
@@ -404,6 +505,9 @@ export async function authRoutes(
             username,
             email,
             password_hash,
+            profession,
+            job_role,
+            monthly_salary_in_cents,
             max_bank_connections,
             created_at
           FROM dbo.users
@@ -440,18 +544,7 @@ export async function authRoutes(
       const connections = connectionsResult.recordset
 
       return reply.status(200).send({
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          maxBankConnections: user.max_bank_connections,
-          connectedBanksCount: connections.length,
-          remainingBankSlots: Math.max(
-            0,
-            user.max_bank_connections - connections.length,
-          ),
-          createdAt: user.created_at,
-        },
+        user: serializeUser(user, connections.length),
         banks: connections.map((conn) => ({
           id: conn.id,
           bankCode: conn.bank_code,
@@ -461,6 +554,83 @@ export async function authRoutes(
           pluggyItemId: conn.pluggy_item_id,
           lastSyncedAt: conn.last_synced_at,
         })),
+      })
+    },
+  )
+
+  app.patch(
+    '/auth/profile',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const authUser = request.authUser!
+      const parsed = updateProfileSchema.safeParse(
+        request.body,
+      )
+
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'Dados de perfil inválidos.',
+        })
+      }
+
+      const {
+        profession,
+        jobRole,
+        monthlySalaryInCents,
+      } = parsed.data
+
+      const pool = await getDatabasePool()
+      const updatedRes = await pool
+        .request()
+        .input('userId', sql.UniqueIdentifier, authUser.id)
+        .input(
+          'profession',
+          sql.NVarChar(100),
+          profession?.trim() || null,
+        )
+        .input(
+          'jobRole',
+          sql.NVarChar(80),
+          jobRole?.trim() || null,
+        )
+        .input(
+          'salary',
+          sql.BigInt,
+          monthlySalaryInCents ?? null,
+        )
+        .query<UserRow>(`
+          UPDATE dbo.users
+          SET
+            profession = @profession,
+            job_role = @jobRole,
+            monthly_salary_in_cents = @salary,
+            updated_at = SYSUTCDATETIME()
+          OUTPUT
+            INSERTED.id,
+            INSERTED.username,
+            INSERTED.email,
+            INSERTED.password_hash,
+            INSERTED.profession,
+            INSERTED.job_role,
+            INSERTED.monthly_salary_in_cents,
+            INSERTED.max_bank_connections,
+            INSERTED.created_at
+          WHERE id = @userId;
+        `)
+
+      const updatedUser = updatedRes.recordset[0]
+      if (!updatedUser) {
+        return reply.status(404).send({
+          statusCode: 404,
+          error: 'Not Found',
+          message: 'Usuário não encontrado.',
+        })
+      }
+
+      return reply.status(200).send({
+        user: serializeUser(updatedUser),
       })
     },
   )

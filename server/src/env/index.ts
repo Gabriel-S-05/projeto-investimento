@@ -50,6 +50,11 @@ const environmentSchema = z.object({
   PLUGGY_CLIENT_SECRET: z.string().optional().default(''),
 
   PLUGGY_PASSPORT_ITEMS: z.string().optional().default(''),
+
+  AI_AGENT_URL: z
+    .string()
+    .url()
+    .default('http://127.0.0.1:8000'),
 })
 
 const parsedEnvironment = environmentSchema.safeParse(process.env)

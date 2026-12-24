@@ -2,51 +2,10 @@ import {
   getDatabasePool,
   sql,
 } from '../database/connection.js'
-import type {
-  InstallmentCategory,
-} from '../types/domain.js'
+import { rebuildInstallmentPurchasesForConnection } from './installments-rebuild.service.js'
 import type {
   OpenFinanceSnapshot,
 } from './pluggy.client.js'
-
-function mapInstallmentCategory(
-  rawCategory: string,
-): InstallmentCategory {
-  const normalized = rawCategory.toLowerCase()
-
-  if (
-    normalized.includes('electr') ||
-    normalized.includes('eletron')
-  ) {
-    return 'electronics'
-  }
-  if (normalized.includes('home') || normalized.includes('casa')) {
-    return 'home'
-  }
-  if (normalized.includes('educ')) return 'education'
-  if (normalized.includes('health') || normalized.includes('saude')) {
-    return 'health'
-  }
-  if (
-    normalized.includes('transp') ||
-    normalized.includes('uber') ||
-    normalized.includes('auto')
-  ) {
-    return 'transport'
-  }
-  if (normalized.includes('travel') || normalized.includes('viag')) {
-    return 'travel'
-  }
-  if (normalized.includes('cloth') || normalized.includes('vest')) {
-    return 'clothing'
-  }
-  if (normalized.includes('serv')) return 'services'
-  if (normalized.includes('subscr') || normalized.includes('assin')) {
-    return 'subscriptions'
-  }
-
-  return 'other'
-}
 
 export interface SyncedBankResult {
   connectionId: string
@@ -515,109 +474,6 @@ export async function persistOpenFinanceSnapshot(
       `)
 
     if (
-      dbCardId &&
-      tx.totalInstallments &&
-      tx.totalInstallments > 1
-    ) {
-      const currentInst = tx.installmentNumber ?? 1
-      const totalAmount =
-        tx.amountInCents * tx.totalInstallments
-      const status =
-        currentInst >= tx.totalInstallments
-          ? 'completed'
-          : 'active'
-
-      await pool
-        .request()
-        .input('userId', sql.UniqueIdentifier, userId)
-        .input(
-          'connectionId',
-          sql.UniqueIdentifier,
-          connectionId,
-        )
-        .input('cardId', sql.UniqueIdentifier, dbCardId)
-        .input(
-          'externalId',
-          sql.NVarChar(120),
-          tx.externalId,
-        )
-        .input(
-          'description',
-          sql.NVarChar(200),
-          tx.description.slice(0, 200),
-        )
-        .input(
-          'category',
-          sql.NVarChar(40),
-          mapInstallmentCategory(tx.category),
-        )
-        .input('status', sql.NVarChar(20), status)
-        .input('totalAmount', sql.BigInt, totalAmount)
-        .input(
-          'installmentAmount',
-          sql.BigInt,
-          tx.amountInCents,
-        )
-        .input(
-          'totalInstallments',
-          sql.Int,
-          tx.totalInstallments,
-        )
-        .input('currentInstallment', sql.Int, currentInst)
-        .input('purchaseDate', sql.Date, tx.occurredOn)
-        .query(`
-          MERGE dbo.installment_purchases AS target
-          USING (
-            SELECT @externalId AS pluggy_transaction_id
-          ) AS source
-          ON target.pluggy_transaction_id = source.pluggy_transaction_id
-          WHEN MATCHED THEN
-            UPDATE SET
-              description = @description,
-              category = @category,
-              status = @status,
-              total_amount_in_cents = @totalAmount,
-              installment_amount_in_cents = @installmentAmount,
-              total_installments = @totalInstallments,
-              current_installment = @currentInstallment,
-              updated_at = SYSUTCDATETIME()
-          WHEN NOT MATCHED THEN
-            INSERT (
-              user_id,
-              bank_connection_id,
-              credit_card_id,
-              pluggy_transaction_id,
-              description,
-              category,
-              status,
-              total_amount_in_cents,
-              installment_amount_in_cents,
-              total_installments,
-              current_installment,
-              purchase_date,
-              origin
-            )
-            VALUES (
-              @userId,
-              @connectionId,
-              @cardId,
-              @externalId,
-              @description,
-              @category,
-              @status,
-              @totalAmount,
-              @installmentAmount,
-              @totalInstallments,
-              @currentInstallment,
-              @purchaseDate,
-              'OPEN_FINANCE'
-            );
-        `)
-
-      installmentsCount += 1
-    }
-
-    if (
       tx.direction === 'INCOME' &&
       tx.amountInCents >= 50_000
     ) {
@@ -689,6 +545,11 @@ export async function persistOpenFinanceSnapshot(
       incomesCount += 1
     }
   }
+
+  installmentsCount = await rebuildInstallmentPurchasesForConnection(
+    userId,
+    connectionId,
+  )
 
   // 5. Upsert investments (com metadados ricos do Pluggy: raw_type, subtype, issuer, rate_description, code)
   for (const inv of snapshot.investments) {

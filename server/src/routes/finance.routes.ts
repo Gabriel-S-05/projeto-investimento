@@ -6,6 +6,10 @@ import {
   sql,
 } from '../database/connection.js'
 import { requireAuth } from '../plugins/auth.js'
+import {
+  advanceInstallmentAsOf,
+  getTodayIsoInBrazil,
+} from '../services/installments-rebuild.service.js'
 
 const createManualTransactionSchema = z.object({
   bankCode: z.string().trim().optional(),
@@ -88,6 +92,14 @@ const investmentBodySchema = z.object({
   notes: z.string().trim().max(500).nullable(),
 })
 
+const fixedExpenseBodySchema = z.object({
+  title: z.string().trim().min(2).max(160),
+  category: z.string().trim().min(2).max(50).default('other'),
+  amountInCents: z.number().int().positive(),
+  dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  notes: z.string().trim().max(400).nullable().optional(),
+})
+
 async function findUserBankConnectionId(
   userId: string,
   bankCode: string,
@@ -150,6 +162,7 @@ export async function financeRoutes(
         investmentsRes,
         reservedRes,
         transactionsRes,
+        fixedExpensesRes,
       ] = await Promise.all([
         pool
           .request()
@@ -405,6 +418,7 @@ export async function financeRoutes(
           .query<{
             id: string
             bank_code: string | null
+            credit_card_id: string | null
             direction: 'INCOME' | 'EXPENSE'
             description: string
             category: string
@@ -415,9 +429,10 @@ export async function financeRoutes(
             origin: string
             notes: string | null
           }>(`
-            SELECT TOP (100)
+            SELECT TOP (450)
               t.id,
               c.bank_code,
+              t.credit_card_id,
               t.direction,
               t.description,
               t.category,
@@ -432,6 +447,37 @@ export async function financeRoutes(
               ON c.id = t.bank_connection_id
             WHERE t.user_id = @userId
             ORDER BY t.occurred_on DESC, t.created_at DESC;
+          `),
+
+        pool
+          .request()
+          .input('userId', sql.UniqueIdentifier, userId)
+          .query<{
+            id: string
+            title: string
+            category: string
+            amount_in_cents: string | number
+            due_day: number | null
+            status: 'active' | 'completed'
+            notes: string | null
+            created_at: Date
+            updated_at: Date
+          }>(`
+            SELECT
+              id,
+              title,
+              category,
+              amount_in_cents,
+              due_day,
+              status,
+              notes,
+              created_at,
+              updated_at
+            FROM dbo.fixed_expenses
+            WHERE user_id = @userId
+            ORDER BY
+              CASE WHEN status = 'active' THEN 0 ELSE 1 END ASC,
+              amount_in_cents DESC;
           `),
       ])
 
@@ -485,28 +531,45 @@ export async function financeRoutes(
         updatedAt: inc.updated_at,
       }))
 
+      const todayIso = getTodayIsoInBrazil()
       const installments = installmentsRes.recordset.map(
-        (ip) => ({
-          id: ip.id,
-          bankId: ip.bank_code,
-          cardId: ip.credit_card_id,
-          description: ip.description,
-          category: ip.category,
-          status: ip.status,
-          totalAmountInCents: toNumber(
-            ip.total_amount_in_cents,
-          ),
-          installmentAmountInCents: toNumber(
-            ip.installment_amount_in_cents,
-          ),
-          totalInstallments: ip.total_installments,
-          currentInstallment: ip.current_installment,
-          purchaseDate: formatDateOnly(ip.purchase_date),
-          nextDueDate: formatDateOnly(ip.next_due_date),
-          origin: ip.origin,
-          createdAt: ip.created_at,
-          updatedAt: ip.updated_at,
-        }),
+        (ip) => {
+          const nextDue = formatDateOnly(ip.next_due_date)
+          const advanced = advanceInstallmentAsOf(
+            {
+              status: ip.status,
+              currentInstallment: ip.current_installment,
+              totalInstallments: ip.total_installments,
+              nextDueDate: nextDue,
+              origin: ip.origin,
+            },
+            todayIso,
+          )
+
+          return {
+            id: ip.id,
+            bankId: ip.bank_code,
+            cardId: ip.credit_card_id,
+            description: ip.description,
+            category: ip.category,
+            status: advanced.status,
+            totalAmountInCents: toNumber(
+              ip.total_amount_in_cents,
+            ),
+            installmentAmountInCents: toNumber(
+              ip.installment_amount_in_cents,
+            ),
+            totalInstallments: ip.total_installments,
+            currentInstallment: advanced.currentInstallment,
+            remainingInstallments: advanced.remainingInstallments,
+            purchaseDate: formatDateOnly(ip.purchase_date),
+            nextDueDate: advanced.nextDueDate,
+            lastDueDate: advanced.lastDueDate,
+            origin: ip.origin,
+            createdAt: ip.created_at,
+            updatedAt: ip.updated_at,
+          }
+        },
       )
 
       const investments = investmentsRes.recordset.map(
@@ -556,6 +619,9 @@ export async function financeRoutes(
         transactionsRes.recordset.map((t) => ({
           id: t.id,
           bankId: t.bank_code,
+          sourceType: t.credit_card_id
+            ? ('CARD' as const)
+            : ('ACCOUNT' as const),
           direction: t.direction,
           description: t.description,
           category: t.category,
@@ -615,6 +681,25 @@ export async function financeRoutes(
           0,
         )
 
+      const fixedExpenses = fixedExpensesRes.recordset.map(
+        (fe) => ({
+          id: fe.id,
+          title: fe.title,
+          category: fe.category,
+          amountInCents: toNumber(fe.amount_in_cents),
+          dueDay: fe.due_day,
+          status: fe.status,
+          notes: fe.notes,
+          createdAt: fe.created_at,
+          updatedAt: fe.updated_at,
+        }),
+      )
+
+      const activeFixedExpensesMonthlyInCents =
+        fixedExpenses
+          .filter((fe) => fe.status === 'active')
+          .reduce((sum, fe) => sum + fe.amountInCents, 0)
+
       return reply.status(200).send({
         banks: connectionsRes.recordset.map((c) => ({
           id: c.id,
@@ -644,6 +729,7 @@ export async function financeRoutes(
           totalIncomeTransactionsInCents,
           totalExpenseTransactionsInCents,
           activeInstallmentsMonthlyInCents,
+          activeFixedExpensesMonthlyInCents,
         },
         accounts,
         reservedBalances,
@@ -651,6 +737,7 @@ export async function financeRoutes(
         incomes,
         installments,
         investments,
+        fixedExpenses,
         recentTransactions,
       })
     },
@@ -1520,6 +1607,9 @@ export async function financeRoutes(
             installment_amount_in_cents: string | number
             current_installment: number
             total_installments: number
+            next_due_date: Date | null
+            status: string
+            origin: string
             bank_name: string
           }>(`
             SELECT
@@ -1527,6 +1617,9 @@ export async function financeRoutes(
               ip.installment_amount_in_cents,
               ip.current_installment,
               ip.total_installments,
+              ip.next_due_date,
+              ip.status,
+              ip.origin,
               c.bank_name
             FROM dbo.installment_purchases ip
             INNER JOIN dbo.bank_connections c
@@ -1599,21 +1692,30 @@ export async function financeRoutes(
             totalInCents: toNumber(row.total_in_cents),
             count: row.tx_count,
           })),
-        activeInstallments: installmentsRes.recordset.map(
-          (inst) => ({
-            bankName: inst.bank_name,
-            description: inst.description,
-            monthlyAmountInCents: toNumber(
-              inst.installment_amount_in_cents,
-            ),
-            progress: `${inst.current_installment}/${inst.total_installments}`,
-            remainingInstallments: Math.max(
-              0,
-              inst.total_installments -
-                inst.current_installment,
-            ),
-          }),
-        ),
+        activeInstallments: installmentsRes.recordset
+          .map((inst) => {
+            const advanced = advanceInstallmentAsOf(
+              {
+                status: inst.status,
+                currentInstallment: inst.current_installment,
+                totalInstallments: inst.total_installments,
+                nextDueDate: formatDateOnly(inst.next_due_date),
+                origin: inst.origin,
+              },
+              getTodayIsoInBrazil(),
+            )
+            return {
+              bankName: inst.bank_name,
+              description: inst.description,
+              monthlyAmountInCents: toNumber(
+                inst.installment_amount_in_cents,
+              ),
+              status: advanced.status,
+              progress: `${advanced.currentInstallment}/${inst.total_installments}`,
+              remainingInstallments: advanced.remainingInstallments,
+            }
+          })
+          .filter((inst) => inst.status === 'active'),
         creditCards: cardsSummaryRes.recordset.map(
           (card) => ({
             bankName: card.bank_name,
@@ -1639,6 +1741,200 @@ export async function financeRoutes(
             currentInCents: toNumber(inv.current_in_cents),
           })),
       })
+    },
+  )
+
+  // CRUD de Despesas Fixas Mensais (ex: Faculdade, Inglês, Material, Internet)
+  app.post(
+    '/finance/fixed-expenses',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id
+      const parsed = fixedExpenseBodySchema.safeParse(
+        request.body,
+      )
+
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message:
+            parsed.error.issues[0]?.message ??
+            'Dados da despesa inválidos.',
+        })
+      }
+
+      const d = parsed.data
+      const pool = await getDatabasePool()
+      const res = await pool
+        .request()
+        .input('userId', sql.UniqueIdentifier, userId)
+        .input('title', sql.NVarChar(160), d.title)
+        .input('category', sql.NVarChar(50), d.category)
+        .input('amount', sql.BigInt, d.amountInCents)
+        .input('dueDay', sql.TinyInt, d.dueDay ?? null)
+        .input('notes', sql.NVarChar(400), d.notes ?? null)
+        .query<{
+          id: string
+          created_at: Date
+          updated_at: Date
+        }>(`
+          INSERT INTO dbo.fixed_expenses (
+            user_id,
+            title,
+            category,
+            amount_in_cents,
+            due_day,
+            status,
+            notes
+          )
+          OUTPUT INSERTED.id, INSERTED.created_at, INSERTED.updated_at
+          VALUES (
+            @userId,
+            @title,
+            @category,
+            @amount,
+            @dueDay,
+            'active',
+            @notes
+          );
+        `)
+
+      const row = res.recordset[0]!
+      return reply.status(201).send({
+        id: row.id,
+        title: d.title,
+        category: d.category,
+        amountInCents: d.amountInCents,
+        dueDay: d.dueDay ?? null,
+        status: 'active',
+        notes: d.notes ?? null,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      })
+    },
+  )
+
+  app.put<{ Params: { id: string } }>(
+    '/finance/fixed-expenses/:id',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id
+      const { id } = request.params
+      const parsed = fixedExpenseBodySchema.safeParse(
+        request.body,
+      )
+
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'Dados da despesa inválidos.',
+        })
+      }
+
+      const d = parsed.data
+      const pool = await getDatabasePool()
+      const updated = await pool
+        .request()
+        .input('id', sql.UniqueIdentifier, id)
+        .input('userId', sql.UniqueIdentifier, userId)
+        .input('title', sql.NVarChar(160), d.title)
+        .input('category', sql.NVarChar(50), d.category)
+        .input('amount', sql.BigInt, d.amountInCents)
+        .input('dueDay', sql.TinyInt, d.dueDay ?? null)
+        .input('notes', sql.NVarChar(400), d.notes ?? null)
+        .query(`
+          UPDATE dbo.fixed_expenses
+          SET
+            title = @title,
+            category = @category,
+            amount_in_cents = @amount,
+            due_day = @dueDay,
+            notes = @notes,
+            updated_at = SYSUTCDATETIME()
+          WHERE id = @id AND user_id = @userId;
+        `)
+
+      if ((updated.rowsAffected[0] ?? 0) === 0) {
+        return reply.status(404).send({
+          statusCode: 404,
+          error: 'Not Found',
+          message: 'Despesa não encontrada.',
+        })
+      }
+
+      return reply.status(200).send({
+        id,
+        ...d,
+        dueDay: d.dueDay ?? null,
+        notes: d.notes ?? null,
+        updatedAt: new Date().toISOString(),
+      })
+    },
+  )
+
+  app.patch<{ Params: { id: string } }>(
+    '/finance/fixed-expenses/:id/status',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id
+      const { id } = request.params
+      const parsed = z
+        .object({
+          status: z.enum(['active', 'completed']),
+        })
+        .safeParse(request.body)
+
+      if (!parsed.success) {
+        return reply.status(400).send({
+          statusCode: 400,
+          error: 'Bad Request',
+          message: 'Status inválido.',
+        })
+      }
+
+      const pool = await getDatabasePool()
+      await pool
+        .request()
+        .input('id', sql.UniqueIdentifier, id)
+        .input('userId', sql.UniqueIdentifier, userId)
+        .input(
+          'status',
+          sql.NVarChar(20),
+          parsed.data.status,
+        )
+        .query(`
+          UPDATE dbo.fixed_expenses
+          SET
+            status = @status,
+            updated_at = SYSUTCDATETIME()
+          WHERE id = @id AND user_id = @userId;
+        `)
+
+      return reply.status(200).send({
+        id,
+        status: parsed.data.status,
+      })
+    },
+  )
+
+  app.delete<{ Params: { id: string } }>(
+    '/finance/fixed-expenses/:id',
+    { preHandler: [requireAuth] },
+    async (request, reply) => {
+      const userId = request.authUser!.id
+      const pool = await getDatabasePool()
+      await pool
+        .request()
+        .input('id', sql.UniqueIdentifier, request.params.id)
+        .input('userId', sql.UniqueIdentifier, userId)
+        .query(`
+          DELETE FROM dbo.fixed_expenses
+          WHERE id = @id AND user_id = @userId;
+        `)
+
+      return reply.status(200).send({ deleted: true })
     },
   )
 }

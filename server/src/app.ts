@@ -1,6 +1,7 @@
 import Fastify from 'fastify'
 
 import { registerCors } from './plugins/cors.js'
+import { aiProxyRoutes } from './routes/ai-proxy.routes.js'
 import { authRoutes } from './routes/auth.routes.js'
 import { databaseHealthRoutes } from './routes/database-health.routes.js'
 import { financeRoutes } from './routes/finance.routes.js'
@@ -19,6 +20,7 @@ export function buildApp() {
   app.register(authRoutes)
   app.register(openFinanceRoutes)
   app.register(financeRoutes)
+  app.register(aiProxyRoutes)
 
   app.setNotFoundHandler(async (request, reply) => {
     return reply.status(404).send({
