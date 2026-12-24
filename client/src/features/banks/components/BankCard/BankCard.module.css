@@ -13,6 +13,10 @@
 
   position: relative;
   display: flex;
+  view-transition-name: var(
+    --bank-card-transition-name,
+    none
+  );
   width: 100%;
   aspect-ratio: 1.586 / 1;
   min-height: 210px;

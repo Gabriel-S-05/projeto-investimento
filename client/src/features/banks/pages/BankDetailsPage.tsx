@@ -16,9 +16,9 @@ import {
   WalletCards,
 } from 'lucide-react'
 import {
-  Link,
   Navigate,
   useParams,
+  useNavigate,
 } from 'react-router-dom'
 
 import { Button } from '../../../components/ui/Button/IndexButton'
@@ -76,6 +76,7 @@ function formatCurrency(valueInCents: number): string {
 }
 
 export function BankDetailsPage() {
+  const navigate = useNavigate()
   const [activeBlock, setActiveBlock] =
     useState<ActiveBankBlock>('statement')
   const [showInstallmentsInCards, setShowInstallmentsInCards] =
@@ -215,6 +216,28 @@ export function BankDetailsPage() {
     (card) =>
       card.type === 'credit' || card.type === 'multiple',
   )
+
+  const handleBackToBanks = useCallback((): void => {
+    const transitionDocument = document as Document & {
+      startViewTransition?: (
+        updateCallback: () => void,
+      ) => unknown
+    }
+
+    if (
+      !window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+      ).matches &&
+      transitionDocument.startViewTransition
+    ) {
+      transitionDocument.startViewTransition(() => {
+        navigate(routePaths.banks)
+      })
+      return
+    }
+
+    navigate(routePaths.banks)
+  }, [navigate])
 
   const handleSaveBalance = useCallback(
     (updatedAccountDetails: BankAccountDetails): void => {
@@ -433,16 +456,17 @@ export function BankDetailsPage() {
       style={bankPageStyle}
     >
       <div className={styles.container}>
-        <Link
-          to={routePaths.banks}
+        <button
+          type="button"
           className={styles.backLink}
+          onClick={handleBackToBanks}
         >
           <ArrowLeft
             size={18}
             aria-hidden="true"
           />
           Voltar para meus bancos
-        </Link>
+        </button>
 
         <div className={styles.bankBanner}>
           {BankLogoIcon ? (

@@ -33,6 +33,7 @@ interface BankCardCssVariables extends CSSProperties {
   '--bank-accent': string
   '--bank-chip': string
   '--bank-shadow': string
+  '--bank-card-transition-name': string
 }
 
 export function BankCard({
@@ -56,6 +57,7 @@ export function BankCard({
     '--bank-accent': theme.accent,
     '--bank-chip': theme.chipBackground,
     '--bank-shadow': theme.shadow,
+    '--bank-card-transition-name': `bank-card-${bank.value}`,
   }
 
   const shouldShowRemoveButton =
@@ -74,7 +76,10 @@ export function BankCard({
     onRequestRemove?.(bank)
   }
 
-  function handleViewDetails(): void {
+  function handleViewDetails(
+    event?: MouseEvent<HTMLElement>,
+  ): void {
+    event?.stopPropagation()
     onViewDetails?.(bank)
   }
 

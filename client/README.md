@@ -413,6 +413,13 @@ Por instituicao, permite:
 
 Ao informar uma URL de banco nao selecionado, a pagina redireciona para `/bancos`.
 
+### Transições e efeitos 3D
+
+- Os cartões de banco respondem ao movimento do mouse com inclinação em três eixos, spotlight, brilho e elevação.
+- O efeito 3D respeita `prefers-reduced-motion`.
+- Ao abrir ou voltar dos detalhes, navegadores compatíveis usam View Transitions para mover o mesmo cartão entre as duas posições.
+- O cartão cresce ao sair da lista e recua para o bloco lateral da página de detalhes.
+
 ### Extrato
 
 O extrato recebe transacoes consolidadas do dashboard e permite lancamentos manualmente criados, com descricao, categoria, direcao e valor em centavos.

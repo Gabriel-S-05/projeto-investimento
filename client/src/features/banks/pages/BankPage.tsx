@@ -132,7 +132,26 @@ export function BanksPage() {
 
   const handleViewDetails = useCallback(
     (bank: BankOption): void => {
-      navigate(getBankDetailsPath(bank.value))
+      const nextPath = getBankDetailsPath(bank.value)
+      const transitionDocument = document as Document & {
+        startViewTransition?: (
+          updateCallback: () => void,
+        ) => unknown
+      }
+
+      if (
+        !window.matchMedia(
+          '(prefers-reduced-motion: reduce)',
+        ).matches &&
+        transitionDocument.startViewTransition
+      ) {
+        transitionDocument.startViewTransition(() => {
+          navigate(nextPath)
+        })
+        return
+      }
+
+      navigate(nextPath)
     },
     [navigate],
   )
