@@ -1,6 +1,7 @@
 from typing import Any
 import pyodbc
 from .config import DB_DATABASE, DB_SERVER
+from .installments import normalize_installments, today_br
 
 
 def get_connection() -> pyodbc.Connection:
@@ -103,16 +104,17 @@ def load_user_financial_snapshot(user_id: str) -> dict[str, Any]:
         cur.execute(
             """
             SELECT c.bank_code, c.bank_name, ip.description, ip.category,
-                   ip.installment_amount_in_cents, ip.current_installment,
-                   ip.total_installments, ip.status
+                   ip.total_amount_in_cents, ip.installment_amount_in_cents,
+                   ip.current_installment, ip.total_installments,
+                   ip.purchase_date, ip.next_due_date, ip.status
             FROM dbo.installment_purchases ip
             INNER JOIN dbo.bank_connections c ON c.id = ip.bank_connection_id
-            WHERE ip.user_id = ? AND ip.status = 'active'
+            WHERE ip.user_id = ?
             ORDER BY ip.installment_amount_in_cents DESC
             """,
             (user_id,),
         )
-        installments = _rows_to_dicts(cur)
+        raw_installments = _rows_to_dicts(cur)
 
         cur.execute(
             """
@@ -169,14 +171,21 @@ def load_user_financial_snapshot(user_id: str) -> dict[str, Any]:
         )
         recent_messages = list(reversed(_rows_to_dicts(cur)))
 
+    ref_today = today_br()
+    active_installments, completed_installments = normalize_installments(
+        raw_installments, ref_today
+    )
+
     return {
+        "today": ref_today,
         "user": user,
         "banks": banks,
         "accounts": accounts,
         "reserved": reserved,
         "investments": investments,
         "cards": cards,
-        "installments": installments,
+        "installments": active_installments,
+        "installments_completed": completed_installments,
         "fixed_expenses": fixed_expenses,
         "incomes": incomes,
         "expenses_by_category": expenses_by_category,
