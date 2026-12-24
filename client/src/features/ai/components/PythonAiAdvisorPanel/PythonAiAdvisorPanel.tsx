@@ -219,7 +219,7 @@ export function PythonAiAdvisorPanel({
 
             <div>
               <h2>
-                {dashboard?.agentName ?? 'Neguinho IA'} •
+                {dashboard?.agentName ?? 'FINANCE IA'} •
                 Consultor Financeiro Python
               </h2>
 
@@ -461,7 +461,7 @@ export function PythonAiAdvisorPanel({
                 <p className={styles.msgParagraph}>
                   <strong>
                     Fala, mestre! Eu sou o{' '}
-                    {dashboard?.agentName ?? 'Neguinho IA'}
+                    {dashboard?.agentName ?? 'FINANCE IA'}
                   </strong>{' '}
                   🐍. Já estou conectado ao seu SQL Server
                   lendo seus bancos via Open Finance, seus

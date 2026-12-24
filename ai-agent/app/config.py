@@ -11,7 +11,7 @@ if SERVER_ENV_PATH.exists():
 if LOCAL_ENV_PATH.exists():
     load_dotenv(LOCAL_ENV_PATH, override=True)
 
-AGENT_NAME = os.getenv("AI_AGENT_NAME", "Neguinho IA")
+AGENT_NAME = os.getenv("AI_AGENT_NAME", "FINCANCE IA")
 DB_SERVER = os.getenv("DB_SERVER", "localhost")
 DB_DATABASE = os.getenv("DB_DATABASE", "FinanceApp")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()

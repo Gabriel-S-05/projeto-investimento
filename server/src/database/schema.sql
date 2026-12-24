@@ -1,5 +1,5 @@
 -- ============================================================================
--- Finance App (Neguinho V2) - SQL Server Schema
+-- Finance App - SQL Server Schema
 -- Open Finance (Pluggy) + Consolidação Financeira + Base para Agente de IA
 -- ============================================================================
 

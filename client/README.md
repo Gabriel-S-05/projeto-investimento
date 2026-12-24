@@ -1,6 +1,6 @@
 # Finance App — Frontend (`web`)
 
-Interface web responsiva do **Finance App (Neguinho V2)**, construída em **React 19 + TypeScript + Vite 8**, organizada por domínios (*feature-based architecture*) e conectada em tempo real à API Fastify + Open Finance.
+Interface web responsiva do **Finance App, construída em **React 19 + TypeScript + Vite 8**, organizada por domínios (*feature-based architecture*) e conectada em tempo real à API Fastify + Open Finance.
 
 ---
 
