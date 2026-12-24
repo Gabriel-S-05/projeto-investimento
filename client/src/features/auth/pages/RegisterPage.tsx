@@ -27,6 +27,7 @@ import {
   banks,
   type BankOption,
 } from '../../banks/data/bank'
+import { JOB_ROLE_OPTIONS } from '../components/CareerProfileModal/CareerProfileModal'
 import { useAuth } from '../context/AuthContext'
 
 import styles from './AuthPages.module.css'
@@ -73,6 +74,13 @@ const additionalDataSchema = z.object({
     .string()
     .trim()
     .email('Informe um e-mail válido.'),
+
+  profession: z
+    .string()
+    .trim()
+    .min(2, 'Informe com o que você trabalha.'),
+
+  jobRole: z.string().trim().min(2, 'Selecione seu cargo.'),
 
   banks: z
     .array(z.string())
@@ -220,6 +228,7 @@ export function RegisterPage() {
   const [step, setStep] = useState<1 | 2>(1)
   const [credentials, setCredentials] =
     useState<CredentialsFormData | null>(null)
+  const [salaryInCents, setSalaryInCents] = useState(0)
   const [serverError, setServerError] = useState('')
 
   const credentialsForm = useForm<CredentialsFormData>({
@@ -237,6 +246,8 @@ export function RegisterPage() {
       resolver: zodResolver(additionalDataSchema),
       defaultValues: {
         email: '',
+        profession: '',
+        jobRole: 'Analista',
         banks: [],
       },
       mode: 'onTouched',
@@ -265,6 +276,10 @@ export function RegisterPage() {
         username: credentials.username,
         email: data.email,
         password: credentials.password,
+        profession: data.profession,
+        jobRole: data.jobRole,
+        monthlySalaryInCents:
+          salaryInCents > 0 ? salaryInCents : null,
         banks: data.banks.slice(0, MAX_CONNECTED_BANKS),
       })
 
@@ -418,6 +433,78 @@ export function RegisterPage() {
               }
               {...additionalDataForm.register('email')}
             />
+
+            <TextField
+              label="Com o que você trabalha? (Profissão)"
+              placeholder="Ex: Desenvolvedor, Professor, Policial..."
+              error={
+                additionalDataForm.formState.errors
+                  .profession?.message
+              }
+              {...additionalDataForm.register('profession')}
+            />
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 12,
+              }}
+            >
+              <div className={styles.selectField}>
+                <label
+                  className={styles.label}
+                  htmlFor="reg-job-role"
+                >
+                  Cargo / Nível
+                </label>
+                <select
+                  id="reg-job-role"
+                  className={styles.select}
+                  {...additionalDataForm.register('jobRole')}
+                >
+                  {JOB_ROLE_OPTIONS.map((role) => (
+                    <option
+                      key={role}
+                      value={role}
+                    >
+                      {role}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className={styles.selectField}>
+                <label
+                  className={styles.label}
+                  htmlFor="reg-salary"
+                >
+                  Salário mensal
+                </label>
+                <input
+                  id="reg-salary"
+                  type="text"
+                  inputMode="numeric"
+                  className={styles.select}
+                  style={{ paddingRight: 14 }}
+                  value={new Intl.NumberFormat('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  }).format(salaryInCents / 100)}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(
+                      /\D/g,
+                      '',
+                    )
+                    setSalaryInCents(
+                      digits
+                        ? Number.parseInt(digits, 10)
+                        : 0,
+                    )
+                  }}
+                />
+              </div>
+            </div>
 
             <div className={styles.selectField}>
               <div className={styles.labelRow}>

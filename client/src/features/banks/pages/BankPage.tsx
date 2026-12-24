@@ -3,9 +3,16 @@ import {
   useState,
 } from 'react'
 import {
+  Bot,
+  Briefcase,
+  ChartLine,
+  Landmark,
   Lock,
   LogOut,
+  PieChart,
   Plus,
+  Receipt,
+  ReceiptText,
   RefreshCw,
   ShieldCheck,
   WalletCards,
@@ -17,11 +24,16 @@ import {
   getBankDetailsPath,
   routePaths,
 } from '../../../routes/route-paths'
+import { PythonAiAdvisorPanel } from '../../ai/components/PythonAiAdvisorPanel/PythonAiAdvisorPanel'
+import { CareerProfileModal } from '../../auth/components/CareerProfileModal/CareerProfileModal'
 import { useAuth } from '../../auth/context/AuthContext'
+import { FixedExpensesModal } from '../../finance/components/FixedExpensesModal/FixedExpensesModal'
 import { useFinanceData } from '../../finance/context/FinanceDataContext'
 import { PluggyInvestmentsPanel } from '../../investments/components/PluggyInvestmentsPanel/PluggyInvestmentsPanel'
 import { useInvestments } from '../../investments/context/InvestmentsContext'
+import { BankStatementSection } from '../../transactions/components/BankStatementSection/BankStatementSection'
 import { AddBankModal } from '../components/AddBankModal/IndexAddBankModal'
+import { BankAnalyticsBlock } from '../components/BankAnalyticsBlock/BankAnalyticsBlock'
 import { BankCard } from '../components/BankCard/IndexBankCard'
 import { RemoveBankModal } from '../components/RemoveBankModal/IndexRemoveBankModal'
 import { useBankDetails } from '../context/BankDetailsContext'
@@ -45,13 +57,31 @@ export function BanksPage() {
     openFinanceMode,
     passportAvailableBanks,
     syncingBankCode,
+    refreshFinanceData,
     syncPassportWallet,
     connectByItemId,
+    addManualTransaction,
+    removeManualTransaction,
+    addFixedExpense,
+    editFixedExpense,
+    toggleFixedExpenseStatus,
+    removeFixedExpense,
   } = useFinanceData()
   const { getAccountDetails } = useBankDetails()
   const { getTotalCurrentAmountInCents } = useInvestments()
 
+  const [activeHubTab, setActiveHubTab] = useState<
+    | 'banks'
+    | 'statement'
+    | 'investments'
+    | 'analytics'
+    | 'ai'
+  >('banks')
   const [isAddBankModalOpen, setIsAddBankModalOpen] =
+    useState(false)
+  const [isExpensesModalOpen, setIsExpensesModalOpen] =
+    useState(false)
+  const [isCareerModalOpen, setIsCareerModalOpen] =
     useState(false)
   const [bankToRemove, setBankToRemove] =
     useState<BankOption | null>(null)
@@ -151,6 +181,35 @@ export function BanksPage() {
         </div>
 
         <div className={styles.topActions}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setIsExpensesModalOpen(true)}
+          >
+            <Receipt
+              size={16}
+              aria-hidden="true"
+            />
+            Despesas
+            {summary?.activeFixedExpensesMonthlyInCents
+              ? ` (${formatCurrency(summary.activeFixedExpensesMonthlyInCents)})`
+              : ''}
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setIsCareerModalOpen(true)}
+          >
+            <Briefcase
+              size={16}
+              aria-hidden="true"
+            />
+            {user?.profession
+              ? `${user.profession}`
+              : 'Perfil & Salário'}
+          </Button>
+
           {openFinanceMode === 'PLUGGY_LIVE' &&
           passportAvailableBanks.length > 0 ? (
             <Button
@@ -297,6 +356,129 @@ export function BanksPage() {
         </section>
       ) : null}
 
+      {hasSelectedBanks && overview ? (
+        <nav
+          className={styles.hubNav}
+          aria-label="Seções do painel principal"
+        >
+          <button
+            type="button"
+            className={[
+              styles.hubBtn,
+              activeHubTab === 'banks'
+                ? styles.hubBtnActive
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() => setActiveHubTab('banks')}
+          >
+            <span className={styles.hubBtnIcon}>
+              <Landmark size={19} />
+            </span>
+            <div className={styles.hubBtnText}>
+              <strong>Meus Bancos</strong>
+              <span>
+                {selectedBanks.length} de {maxBanks}{' '}
+                conectados
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className={[
+              styles.hubBtn,
+              activeHubTab === 'statement'
+                ? styles.hubBtnActive
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() => setActiveHubTab('statement')}
+          >
+            <span className={styles.hubBtnIcon}>
+              <ReceiptText size={19} />
+            </span>
+            <div className={styles.hubBtnText}>
+              <strong>Extrato Geral</strong>
+              <span>
+                {overview.recentTransactions.length}{' '}
+                movimentações
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className={[
+              styles.hubBtn,
+              activeHubTab === 'investments'
+                ? styles.hubBtnActive
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() => setActiveHubTab('investments')}
+          >
+            <span className={styles.hubBtnIcon}>
+              <ChartLine size={19} />
+            </span>
+            <div className={styles.hubBtnText}>
+              <strong>Investimentos</strong>
+              <span>
+                {overview.investments.length +
+                  (overview.reservedBalances?.length ??
+                    0)}{' '}
+                aplicações/cofrinhos
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className={[
+              styles.hubBtn,
+              activeHubTab === 'analytics'
+                ? styles.hubBtnActive
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() => setActiveHubTab('analytics')}
+          >
+            <span className={styles.hubBtnIcon}>
+              <PieChart size={19} />
+            </span>
+            <div className={styles.hubBtnText}>
+              <strong>Gráficos</strong>
+              <span>Fluxo e categorias</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            className={[
+              styles.hubBtn,
+              activeHubTab === 'ai'
+                ? styles.hubBtnActive
+                : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            onClick={() => setActiveHubTab('ai')}
+          >
+            <span className={styles.hubBtnIcon}>
+              <Bot size={19} />
+            </span>
+            <div className={styles.hubBtnText}>
+              <strong>Agente IA 🐍</strong>
+              <span>Consultor Python</span>
+            </div>
+          </button>
+        </nav>
+      ) : null}
+
       {!hasSelectedBanks ? (
         <section
           className={styles.emptyState}
@@ -363,7 +545,7 @@ export function BanksPage() {
             </Button>
           </div>
         </section>
-      ) : (
+      ) : activeHubTab === 'banks' ? (
         <section
           className={styles.grid}
           aria-label="Instituições conectadas"
@@ -469,19 +651,79 @@ export function BanksPage() {
             </div>
           ) : null}
         </section>
-      )}
-
-      {hasSelectedBanks && overview ? (
-        <div style={{ marginTop: 36 }}>
-          <PluggyInvestmentsPanel
-            investments={overview.investments}
-            reservedBalances={
-              overview.reservedBalances ?? []
-            }
-            showBankBadge
-          />
-        </div>
       ) : null}
+
+      {hasSelectedBanks &&
+      overview &&
+      activeHubTab === 'investments' ? (
+        <PluggyInvestmentsPanel
+          investments={overview.investments}
+          reservedBalances={overview.reservedBalances ?? []}
+          showBankBadge
+        />
+      ) : null}
+
+      {hasSelectedBanks &&
+      overview &&
+      activeHubTab === 'statement' ? (
+        <BankStatementSection
+          title="Extrato Consolidado (Entradas e Saídas)"
+          subtitle="Visão unificada de tudo o que entrou e saiu nas suas contas, cartões e lançamentos manuais."
+          transactions={overview.recentTransactions}
+          availableBanks={selectedBanks}
+          showBankFilter
+          onCreateTransaction={addManualTransaction}
+          onDeleteManualTransaction={
+            removeManualTransaction
+          }
+        />
+      ) : null}
+
+      {hasSelectedBanks &&
+      overview &&
+      activeHubTab === 'analytics' ? (
+        <BankAnalyticsBlock
+          bankName="todas as instituições"
+          transactions={overview.recentTransactions}
+          creditCards={overview.cards}
+          investedAndReservedCents={
+            (overview.summary
+              .totalInvestmentsCurrentInCents ?? 0) +
+            (overview.summary.totalReservedInCents ?? 0)
+          }
+        />
+      ) : null}
+
+      {hasSelectedBanks &&
+      overview &&
+      activeHubTab === 'ai' ? (
+        <PythonAiAdvisorPanel
+          onOpenCareerModal={() =>
+            setIsCareerModalOpen(true)
+          }
+          onOpenExpensesModal={() =>
+            setIsExpensesModalOpen(true)
+          }
+        />
+      ) : null}
+
+      <FixedExpensesModal
+        isOpen={isExpensesModalOpen}
+        expenses={overview?.fixedExpenses ?? []}
+        onClose={() => setIsExpensesModalOpen(false)}
+        onCreate={addFixedExpense}
+        onUpdate={editFixedExpense}
+        onToggleStatus={toggleFixedExpenseStatus}
+        onDelete={removeFixedExpense}
+      />
+
+      <CareerProfileModal
+        isOpen={isCareerModalOpen}
+        onClose={() => setIsCareerModalOpen(false)}
+        onSaved={() => {
+          void refreshFinanceData()
+        }}
+      />
 
       <AddBankModal
         isOpen={isAddBankModalOpen}

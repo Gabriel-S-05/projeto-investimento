@@ -2,15 +2,14 @@ import {
   useCallback,
   useState,
   type CSSProperties,
-  type ReactNode,
 } from 'react'
 import {
   ArrowLeft,
-  Banknote,
   ChartLine,
   CircleDollarSign,
   CreditCard as CreditCardIcon,
   Landmark,
+  PieChart,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -25,14 +24,14 @@ import {
 import { Button } from '../../../components/ui/Button/IndexButton'
 import { routePaths } from '../../../routes/route-paths'
 import { useAuth } from '../../auth/context/AuthContext'
-import { useFinanceData } from '../../finance/context/FinanceDataContext'
-import { CreditCardsList } from '../../cards/components/CreditCardsList/IndexCreditCardsList'
 import { CreditCardForm } from '../../cards/components/CreditCardForm/IndexCreditCardForm'
+import { CreditCardsList } from '../../cards/components/CreditCardsList/IndexCreditCardsList'
 import { useCreditCards } from '../../cards/context/CreditCardsContext'
 import type {
   CreditCard,
   CreditCardFormValues,
 } from '../../cards/types/credit-card'
+import { useFinanceData } from '../../finance/context/FinanceDataContext'
 import { IncomeForm } from '../../income/components/IncomeForm/IndexIncomeForm'
 import { IncomeSourcesList } from '../../income/components/IncomeSourceList/IndexIncomeSourceList'
 import { useIncome } from '../../income/context/IncomeContext'
@@ -40,15 +39,20 @@ import type {
   IncomeFormValues,
   IncomeSource,
 } from '../../income/types/income'
-import { InstallmentsList } from '../../installments/components/InstallmentsList/IndexInstallmentsList'
 import { InstallmentForm } from '../../installments/components/InstallmentForm/IndexInstallmentForm'
+import { InstallmentsList } from '../../installments/components/InstallmentsList/IndexInstallmentsList'
 import { useInstallments } from '../../installments/context/InstallmentsContext'
-import type { InstallmentFormValues, InstallmentPurchase } from '../../installments/types/installment'
+import type {
+  InstallmentFormValues,
+  InstallmentPurchase,
+} from '../../installments/types/installment'
 import { InvestmentForm } from '../../investments/components/InvestmentForm/IndexInvestForm'
 import { PluggyInvestmentsPanel } from '../../investments/components/PluggyInvestmentsPanel/PluggyInvestmentsPanel'
 import { useInvestments } from '../../investments/context/InvestmentsContext'
 import type { InvestmentFormValues } from '../../investments/types/investment'
+import { BankStatementSection } from '../../transactions/components/BankStatementSection/BankStatementSection'
 import { AddBalanceModal } from '../components/AddBalanceModal/IndexAddBalanceModal'
+import { BankAnalyticsBlock } from '../components/BankAnalyticsBlock/BankAnalyticsBlock'
 import { BankCard } from '../components/BankCard/IndexBankCard'
 import { useBankDetails } from '../context/BankDetailsContext'
 import { useBanks } from '../context/BanksContext'
@@ -58,177 +62,68 @@ import type { BankAccountDetails } from '../types/bank-details'
 
 import styles from './BankDetailsPage.module.css'
 
-interface EmptySectionProps {
-  icon: ReactNode
-  title: string
-  description: string
-  buttonLabel: string
-  onAction: () => void
-}
+type ActiveBankBlock =
+  | 'statement'
+  | 'cards'
+  | 'investments'
+  | 'analytics'
 
-function formatReferenceDate(
-  date: string,
-): string {
-  const [
-    year,
-    month,
-    day,
-  ] = date.split('-')
-
-  if (
-    !year ||
-    !month ||
-    !day
-  ) {
-    return date
-  }
-
-  return `${day}/${month}/${year}`
-}
-
-function formatCurrency(
-  valueInCents: number,
-): string {
-  return new Intl.NumberFormat(
-    'pt-BR',
-    {
-      style: 'currency',
-      currency: 'BRL',
-    },
-  ).format(
-    valueInCents / 100,
-  )
-}
-
-function formatSignedCurrency(
-  valueInCents: number,
-): string {
-  const formattedValue =
-    formatCurrency(
-      valueInCents,
-    )
-
-  if (valueInCents > 0) {
-    return `+${formattedValue}`
-  }
-
-  return formattedValue
-}
-
-function formatPercentage(
-  value: number,
-): string {
-  return new Intl.NumberFormat(
-    'pt-BR',
-    {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    },
-  ).format(value)
-}
-
-function EmptySection({
-  icon,
-  title,
-  description,
-  buttonLabel,
-  onAction,
-}: EmptySectionProps) {
-  return (
-    <section className={styles.emptySection}>
-      <div className={styles.emptySectionIcon}>
-        {icon}
-      </div>
-
-      <div className={styles.emptySectionContent}>
-        <h3>
-          {title}
-        </h3>
-
-        <p>
-          {description}
-        </p>
-      </div>
-
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={onAction}
-      >
-        <Plus
-          size={18}
-          aria-hidden="true"
-        />
-
-        {buttonLabel}
-      </Button>
-    </section>
-  )
+function formatCurrency(valueInCents: number): string {
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+  }).format(valueInCents / 100)
 }
 
 export function BankDetailsPage() {
+  const [activeBlock, setActiveBlock] =
+    useState<ActiveBankBlock>('statement')
+  const [showInstallmentsInCards, setShowInstallmentsInCards] =
+    useState(false)
+  const [showIncomesInStatement, setShowIncomesInStatement] =
+    useState(false)
+
   const [
     isAddBalanceModalOpen,
     setIsAddBalanceModalOpen,
   ] = useState(false)
-
-  const [
-    isIncomeFormOpen,
-    setIsIncomeFormOpen,
-  ] = useState(false)
-
+  const [isIncomeFormOpen, setIsIncomeFormOpen] =
+    useState(false)
   const [
     selectedIncomeSource,
     setSelectedIncomeSource,
-  ] = useState<IncomeSource | null>(
-    null,
-  )
-
+  ] = useState<IncomeSource | null>(null)
   const [
     isCreditCardFormOpen,
     setIsCreditCardFormOpen,
   ] = useState(false)
-
   const [
     selectedCreditCard,
     setSelectedCreditCard,
-  ] = useState<CreditCard | null>(
-    null,
-  )
-
+  ] = useState<CreditCard | null>(null)
   const [
     isInstallmentFormOpen,
     setIsInstallmentFormOpen,
   ] = useState(false)
-
   const [
     isInvestmentFormOpen,
     setIsInvestmentFormOpen,
   ] = useState(false)
 
-  const {
-    bankId,
-  } = useParams<{
-    bankId: string
-  }>()
-
+  const { bankId } = useParams<{ bankId: string }>()
   const { user } = useAuth()
   const {
     overview,
     isLoadingData,
     syncingBankCode,
     syncBank,
+    addManualTransaction,
+    removeManualTransaction,
   } = useFinanceData()
 
-  const {
-    selectedBanks,
-  } = useBanks()
-
-  const {
-    getAccountDetails,
-    saveAccountDetails,
-  } = useBankDetails()
-
+  const { selectedBanks } = useBanks()
+  const { getAccountDetails, saveAccountDetails } =
+    useBankDetails()
   const {
     getIncomeSources,
     getEstimatedMonthlyIncomeInCents,
@@ -236,7 +131,6 @@ export function BankDetailsPage() {
     updateIncomeSource,
     removeIncomeSource,
   } = useIncome()
-
   const {
     getCreditCards,
     getCurrentInvoiceInCents,
@@ -244,105 +138,52 @@ export function BankDetailsPage() {
     updateCreditCard,
     removeCreditCard,
   } = useCreditCards()
-
   const {
     getInstallments,
     getMonthlyCommitmentInCents,
     addInstallment,
     updateInstallmentProgress,
   } = useInstallments()
-
   const {
     getInvestments,
     getActiveInvestments,
     getTotalCurrentAmountInCents,
-    getInvestmentSummary,
     addInvestment,
   } = useInvestments()
 
-  const bank =
-    selectedBanks.find(
-      (selectedBank) =>
-        selectedBank.value ===
-        bankId,
-    )
+  const bank = selectedBanks.find(
+    (selectedBank) => selectedBank.value === bankId,
+  )
 
-  const accountDetails =
-    bankId
-      ? getAccountDetails(
-          bankId,
-        )
-      : null
-
-  const incomeSources =
-    bankId
-      ? getIncomeSources(
-          bankId,
-        )
-      : []
-
-  const monthlyIncomeInCents =
-    bankId
-      ? getEstimatedMonthlyIncomeInCents(
-          bankId,
-        )
-      : 0
-
-  const creditCards =
-    bankId
-      ? getCreditCards(
-          bankId,
-        )
-      : []
-
-  const currentInvoiceInCents =
-    bankId
-      ? getCurrentInvoiceInCents(
-          bankId,
-        )
-      : 0
-
-  const installments =
-    bankId
-      ? getInstallments(
-          bankId,
-        )
-      : []
-
-  const monthlyInstallmentCommitmentInCents =
-    bankId
-      ? getMonthlyCommitmentInCents(
-          bankId,
-        )
-      : 0
-
-  const activeInstallments =
-    installments.filter(
-      (installment) =>
-        installment.status ===
-        'active',
-    )
-
-  const investments =
-    bankId
-      ? getInvestments(
-          bankId,
-        )
-      : []
-
-  const activeInvestments =
-    bankId
-      ? getActiveInvestments(
-          bankId,
-        )
-      : []
-
-  const totalCurrentInvestmentInCents =
-    bankId
-      ? getTotalCurrentAmountInCents(
-          bankId,
-        )
-      : 0
+  const accountDetails = bankId
+    ? getAccountDetails(bankId)
+    : null
+  const incomeSources = bankId
+    ? getIncomeSources(bankId)
+    : []
+  const monthlyIncomeInCents = bankId
+    ? getEstimatedMonthlyIncomeInCents(bankId)
+    : 0
+  const creditCards = bankId ? getCreditCards(bankId) : []
+  const currentInvoiceInCents = bankId
+    ? getCurrentInvoiceInCents(bankId)
+    : 0
+  const installments = bankId
+    ? getInstallments(bankId)
+    : []
+  const monthlyInstallmentCommitmentInCents = bankId
+    ? getMonthlyCommitmentInCents(bankId)
+    : 0
+  const activeInstallments = installments.filter(
+    (item) => item.status === 'active',
+  )
+  const investments = bankId ? getInvestments(bankId) : []
+  const activeInvestments = bankId
+    ? getActiveInvestments(bankId)
+    : []
+  const totalCurrentInvestmentInCents = bankId
+    ? getTotalCurrentAmountInCents(bankId)
+    : 0
 
   const bankReservedBalances = (
     overview?.reservedBalances ?? []
@@ -358,489 +199,190 @@ export function BankDetailsPage() {
     totalCurrentInvestmentInCents +
     totalReservedInBankCents
 
-  const investmentSummary =
-    bankId
-      ? getInvestmentSummary(
+  const bankTransactions = (
+    overview?.recentTransactions ?? []
+  ).filter((tx) => tx.bankId === bankId)
+
+  const bankExpensesTotalCents = bankTransactions
+    .filter((tx) => tx.direction === 'EXPENSE')
+    .reduce((sum, tx) => sum + tx.amountInCents, 0)
+
+  const bankIncomesFromTxCents = bankTransactions
+    .filter((tx) => tx.direction === 'INCOME')
+    .reduce((sum, tx) => sum + tx.amountInCents, 0)
+
+  const hasCreditCard = creditCards.some(
+    (card) =>
+      card.type === 'credit' || card.type === 'multiple',
+  )
+
+  const handleSaveBalance = useCallback(
+    (updatedAccountDetails: BankAccountDetails): void => {
+      saveAccountDetails(updatedAccountDetails)
+    },
+    [saveAccountDetails],
+  )
+
+  const openIncomeForm = useCallback((): void => {
+    setSelectedIncomeSource(null)
+    setIsIncomeFormOpen(true)
+  }, [])
+
+  const closeIncomeForm = useCallback((): void => {
+    setIsIncomeFormOpen(false)
+    setSelectedIncomeSource(null)
+  }, [])
+
+  const handleEditIncome = useCallback(
+    (incomeSource: IncomeSource): void => {
+      setSelectedIncomeSource(incomeSource)
+      setIsIncomeFormOpen(true)
+    },
+    [],
+  )
+
+  const handleRemoveIncome = useCallback(
+    (incomeSource: IncomeSource): void => {
+      if (!bankId) return
+      if (
+        !window.confirm(
+          `Deseja remover o recebimento "${incomeSource.description}"?`,
+        )
+      ) {
+        return
+      }
+      removeIncomeSource(bankId, incomeSource.id)
+    },
+    [bankId, removeIncomeSource],
+  )
+
+  const handleSaveIncome = useCallback(
+    (values: IncomeFormValues): void => {
+      if (!bankId) return
+      if (selectedIncomeSource) {
+        updateIncomeSource(
           bankId,
-        )
-      : {
-          investedAmountInCents: 0,
-          currentAmountInCents: 0,
-          resultInCents: 0,
-          returnPercentage: 0,
-        }
-
-  const hasCreditCard =
-    creditCards.some(
-      (card) =>
-        card.type === 'credit' ||
-        card.type === 'multiple',
-    )
-
-  const creditCardsDescription =
-    creditCards.length > 0
-      ? `${creditCards.length} ${
-          creditCards.length === 1
-            ? 'cartão cadastrado'
-            : 'cartões cadastrados'
-        } nesta instituição.`
-      : 'Cadastre apelido, limite, fechamento e vencimento dos seus cartões.'
-
-  const installmentsDescription =
-    installments.length === 0
-      ? 'Organize compras parceladas e acompanhe os próximos vencimentos.'
-      : activeInstallments.length > 0
-        ? `${installments.length} ${
-            installments.length === 1
-              ? 'compra parcelada cadastrada'
-              : 'compras parceladas cadastradas'
-          }. Compromisso mensal estimado: ${formatCurrency(
-            monthlyInstallmentCommitmentInCents,
-          )}.`
-        : `${installments.length} ${
-            installments.length === 1
-              ? 'compra parcelada cadastrada'
-              : 'compras parceladas cadastradas'
-          }, sem parcelamentos ativos no momento.`
-
-  const investmentsDescription =
-    investments.length === 0
-      ? 'Registre os investimentos mantidos nesta instituição e seus valores atuais.'
-      : activeInvestments.length === 0
-        ? `${investments.length} ${
-            investments.length === 1
-              ? 'investimento cadastrado'
-              : 'investimentos cadastrados'
-          }, sem investimentos ativos no momento.`
-        : `${investments.length} ${
-            investments.length === 1
-              ? 'investimento cadastrado'
-              : 'investimentos cadastrados'
-          }. Aplicado: ${formatCurrency(
-            investmentSummary
-              .investedAmountInCents,
-          )}. Resultado: ${formatSignedCurrency(
-            investmentSummary
-              .resultInCents,
-          )} (${formatPercentage(
-            investmentSummary
-              .returnPercentage,
-          )}%).`
-
-  const openAddBalanceModal =
-    useCallback((): void => {
-      setIsAddBalanceModalOpen(
-        true,
-      )
-    }, [])
-
-  const closeAddBalanceModal =
-    useCallback((): void => {
-      setIsAddBalanceModalOpen(
-        false,
-      )
-    }, [])
-
-  const handleSaveBalance =
-    useCallback(
-      (
-        updatedAccountDetails:
-          BankAccountDetails,
-      ): void => {
-        saveAccountDetails(
-          updatedAccountDetails,
-        )
-      },
-      [
-        saveAccountDetails,
-      ],
-    )
-
-  const openIncomeForm =
-    useCallback((): void => {
-      setSelectedIncomeSource(
-        null,
-      )
-
-      setIsIncomeFormOpen(
-        true,
-      )
-    }, [])
-
-  const closeIncomeForm =
-    useCallback((): void => {
-      setIsIncomeFormOpen(
-        false,
-      )
-
-      setSelectedIncomeSource(
-        null,
-      )
-    }, [])
-
-  const handleEditIncome =
-    useCallback(
-      (
-        incomeSource:
-          IncomeSource,
-      ): void => {
-        setSelectedIncomeSource(
-          incomeSource,
-        )
-
-        setIsIncomeFormOpen(
-          true,
-        )
-      },
-      [],
-    )
-
-  const handleRemoveIncome =
-    useCallback(
-      (
-        incomeSource:
-          IncomeSource,
-      ): void => {
-        if (!bankId) {
-          return
-        }
-
-        const shouldRemove =
-          window.confirm(
-            `Deseja remover o recebimento "${incomeSource.description}"?`,
-          )
-
-        if (!shouldRemove) {
-          return
-        }
-
-        removeIncomeSource(
-          bankId,
-          incomeSource.id,
-        )
-
-        if (
-          selectedIncomeSource?.id ===
-          incomeSource.id
-        ) {
-          setSelectedIncomeSource(
-            null,
-          )
-
-          setIsIncomeFormOpen(
-            false,
-          )
-        }
-      },
-      [
-        bankId,
-        removeIncomeSource,
-        selectedIncomeSource,
-      ],
-    )
-
-  const handleSaveIncome =
-    useCallback(
-      (
-        values:
-          IncomeFormValues,
-      ): void => {
-        if (!bankId) {
-          return
-        }
-
-        if (selectedIncomeSource) {
-          updateIncomeSource(
-            bankId,
-            selectedIncomeSource.id,
-            values,
-          )
-
-          return
-        }
-
-        addIncomeSource(
-          bankId,
+          selectedIncomeSource.id,
           values,
         )
-      },
-      [
-        addIncomeSource,
-        bankId,
-        selectedIncomeSource,
-        updateIncomeSource,
-      ],
-    )
+        return
+      }
+      addIncomeSource(bankId, values)
+    },
+    [
+      addIncomeSource,
+      bankId,
+      selectedIncomeSource,
+      updateIncomeSource,
+    ],
+  )
 
-  const openCreditCardForm =
-    useCallback((): void => {
-      setSelectedCreditCard(
-        null,
+  const openCreditCardForm = useCallback((): void => {
+    setSelectedCreditCard(null)
+    setIsCreditCardFormOpen(true)
+  }, [])
+
+  const closeCreditCardForm = useCallback((): void => {
+    setIsCreditCardFormOpen(false)
+    setSelectedCreditCard(null)
+  }, [])
+
+  const handleEditCreditCard = useCallback(
+    (creditCard: CreditCard): void => {
+      setSelectedCreditCard(creditCard)
+      setIsCreditCardFormOpen(true)
+    },
+    [],
+  )
+
+  const handleRemoveCreditCard = useCallback(
+    (creditCard: CreditCard): void => {
+      if (!bankId) return
+      const linked = installments.filter(
+        (i) => i.cardId === creditCard.id,
       )
-
-      setIsCreditCardFormOpen(
-        true,
-      )
-    }, [])
-
-  const closeCreditCardForm =
-    useCallback((): void => {
-      setIsCreditCardFormOpen(
-        false,
-      )
-
-      setSelectedCreditCard(
-        null,
-      )
-    }, [])
-
-  const handleEditCreditCard =
-    useCallback(
-      (
-        creditCard:
-          CreditCard,
-      ): void => {
-        setSelectedCreditCard(
-          creditCard,
+      if (linked.length > 0) {
+        window.alert(
+          `O cartão "${creditCard.nickname}" possui ${linked.length} compra(s) parcelada(s) vinculada(s).`,
         )
-
-        setIsCreditCardFormOpen(
-          true,
+        return
+      }
+      if (
+        !window.confirm(
+          `Deseja remover o cartão "${creditCard.nickname}"?`,
         )
-      },
-      [],
-    )
+      ) {
+        return
+      }
+      removeCreditCard(bankId, creditCard.id)
+    },
+    [bankId, installments, removeCreditCard],
+  )
 
-  const handleRemoveCreditCard =
-    useCallback(
-      (
-        creditCard:
-          CreditCard,
-      ): void => {
-        if (!bankId) {
-          return
-        }
-
-        const linkedInstallments =
-          installments.filter(
-            (installment) =>
-              installment.cardId ===
-              creditCard.id,
-          )
-
-        if (
-          linkedInstallments.length > 0
-        ) {
-          window.alert(
-            `O cartão "${creditCard.nickname}" possui ${
-              linkedInstallments.length
-            } ${
-              linkedInstallments.length === 1
-                ? 'compra parcelada vinculada'
-                : 'compras parceladas vinculadas'
-            }. Remova ou transfira essas compras antes de excluir o cartão.`,
-          )
-
-          return
-        }
-
-        const shouldRemove =
-          window.confirm(
-            `Deseja remover o cartão "${creditCard.nickname}"?`,
-          )
-
-        if (!shouldRemove) {
-          return
-        }
-
-        removeCreditCard(
+  const handleSaveCreditCard = useCallback(
+    (values: CreditCardFormValues): void => {
+      if (!bankId) return
+      if (selectedCreditCard) {
+        updateCreditCard(
           bankId,
-          creditCard.id,
-        )
-
-        if (
-          selectedCreditCard?.id ===
-          creditCard.id
-        ) {
-          setSelectedCreditCard(
-            null,
-          )
-
-          setIsCreditCardFormOpen(
-            false,
-          )
-        }
-      },
-      [
-        bankId,
-        installments,
-        removeCreditCard,
-        selectedCreditCard,
-      ],
-    )
-
-  const handleSaveCreditCard =
-    useCallback(
-      (
-        values:
-          CreditCardFormValues,
-      ): void => {
-        if (!bankId) {
-          return
-        }
-
-        if (selectedCreditCard) {
-          updateCreditCard(
-            bankId,
-            selectedCreditCard.id,
-            values,
-          )
-
-          return
-        }
-
-        addCreditCard(
-          bankId,
+          selectedCreditCard.id,
           values,
         )
-      },
-      [
-        addCreditCard,
-        bankId,
-        selectedCreditCard,
-        updateCreditCard,
-      ],
-    )
+        return
+      }
+      addCreditCard(bankId, values)
+    },
+    [
+      addCreditCard,
+      bankId,
+      selectedCreditCard,
+      updateCreditCard,
+    ],
+  )
 
-  const openInstallmentForm =
-    useCallback((): void => {
-      setIsInstallmentFormOpen(
-        true,
+  const handleSaveInstallment = useCallback(
+    (values: InstallmentFormValues): void => {
+      if (!bankId) return
+      addInstallment(bankId, values)
+    },
+    [addInstallment, bankId],
+  )
+
+  const handleAdvanceInstallment = useCallback(
+    (installment: InstallmentPurchase): void => {
+      if (!bankId || installment.status !== 'active') {
+        return
+      }
+      const nextInstallment = Math.min(
+        installment.currentInstallment + 1,
+        installment.totalInstallments,
       )
-    }, [])
+      if (nextInstallment <= installment.currentInstallment) {
+        return
+      }
+      const willComplete =
+        nextInstallment >= installment.totalInstallments
+      const msg = willComplete
+        ? `Deseja registrar a última parcela de "${installment.description}" e concluir o parcelamento?`
+        : `Deseja avançar "${installment.description}" para a parcela ${nextInstallment} de ${installment.totalInstallments}?`
 
-  const closeInstallmentForm =
-    useCallback((): void => {
-      setIsInstallmentFormOpen(
-        false,
-      )
-    }, [])
-
-  const handleSaveInstallment =
-    useCallback(
-      (
-        values:
-          InstallmentFormValues,
-      ): void => {
-        if (!bankId) {
-          return
-        }
-
-        addInstallment(
-          bankId,
-          values,
-        )
-      },
-      [
-        addInstallment,
+      if (!window.confirm(msg)) return
+      updateInstallmentProgress(
         bankId,
-      ],
-    )
-
-  const handleAdvanceInstallment =
-    useCallback(
-      (
-        installment:
-          InstallmentPurchase,
-      ): void => {
-        if (
-          !bankId ||
-          installment.status !==
-            'active'
-        ) {
-          return
-        }
-
-        const nextInstallment =
-          Math.min(
-            installment
-              .currentInstallment + 1,
-            installment
-              .totalInstallments,
-          )
-
-        if (
-          nextInstallment <=
-          installment.currentInstallment
-        ) {
-          return
-        }
-
-        const willComplete =
-          nextInstallment >=
-          installment
-            .totalInstallments
-
-        const confirmationMessage =
-          willComplete
-            ? `Deseja registrar a última parcela de "${installment.description}" e concluir o parcelamento?`
-            : `Deseja avançar "${installment.description}" para a parcela ${nextInstallment} de ${installment.totalInstallments}?`
-
-        const shouldAdvance =
-          window.confirm(
-            confirmationMessage,
-          )
-
-        if (!shouldAdvance) {
-          return
-        }
-
-        updateInstallmentProgress(
-          bankId,
-          installment.id,
-          nextInstallment,
-        )
-      },
-      [
-        bankId,
-        updateInstallmentProgress,
-      ],
-    )
-
-  const openInvestmentForm =
-    useCallback((): void => {
-      setIsInvestmentFormOpen(
-        true,
+        installment.id,
+        nextInstallment,
       )
-    }, [])
+    },
+    [bankId, updateInstallmentProgress],
+  )
 
-  const closeInvestmentForm =
-    useCallback((): void => {
-      setIsInvestmentFormOpen(
-        false,
-      )
-    }, [])
-
-  const handleSaveInvestment =
-    useCallback(
-      (
-        values:
-          InvestmentFormValues,
-      ): void => {
-        if (!bankId) {
-          return
-        }
-
-        addInvestment(
-          bankId,
-          values,
-        )
-      },
-      [
-        addInvestment,
-        bankId,
-      ],
-    )
+  const handleSaveInvestment = useCallback(
+    (values: InvestmentFormValues): void => {
+      if (!bankId) return
+      addInvestment(bankId, values)
+    },
+    [addInvestment, bankId],
+  )
 
   if (isLoadingData) {
     return (
@@ -852,10 +394,7 @@ export function BankDetailsPage() {
     )
   }
 
-  if (
-    !bankId ||
-    !bank
-  ) {
+  if (!bankId || !bank) {
     return (
       <Navigate
         to={routePaths.banks}
@@ -885,6 +424,9 @@ export function BankDetailsPage() {
     '--bank-banner-ribbon': bankTheme.page.bannerRibbon,
   } as CSSProperties
 
+  const totalInvestmentsAndCofrinhosCount =
+    investments.length + bankReservedBalances.length
+
   return (
     <main
       className={styles.page}
@@ -899,7 +441,6 @@ export function BankDetailsPage() {
             size={18}
             aria-hidden="true"
           />
-
           Voltar para meus bancos
         </Link>
 
@@ -924,14 +465,12 @@ export function BankDetailsPage() {
                 {bankTheme.page.identityLabel}
               </span>
 
-              <h1>
-                {bank.label}
-              </h1>
+              <h1>{bank.label}</h1>
 
               <p>
-                Acompanhe o saldo, os recebimentos, os cartões,
-                as parcelas e os investimentos sincronizados com
-                o SQL Server nesta instituição.
+                Navegue pelos blocos abaixo para consultar
+                extrato, cartões, parcelas, investimentos e
+                gráficos sem precisar rolar a página.
               </p>
             </div>
 
@@ -973,10 +512,7 @@ export function BankDetailsPage() {
                 <span className={styles.summaryEyebrow}>
                   Resumo financeiro
                 </span>
-
-                <h2>
-                  Visão geral
-                </h2>
+                <h2>Visão geral</h2>
               </div>
 
               <Landmark
@@ -987,15 +523,11 @@ export function BankDetailsPage() {
 
             <div className={styles.summaryGrid}>
               <article className={styles.summaryItem}>
-                <span>
-                  Saldo atual
-                </span>
-
+                <span>Saldo atual</span>
                 <strong>
                   {accountDetails
                     ? formatCurrency(
-                        accountDetails
-                          .currentBalanceInCents,
+                        accountDetails.currentBalanceInCents,
                       )
                     : 'Não informado'}
                 </strong>
@@ -1003,28 +535,24 @@ export function BankDetailsPage() {
 
               <article className={styles.summaryItem}>
                 <span>
-                  Entradas mensais
+                  {incomeSources.length > 0
+                    ? 'Entradas mensais'
+                    : 'Saídas no extrato'}
                 </span>
-
                 <strong>
                   {incomeSources.length > 0
-                    ? formatCurrency(
-                        monthlyIncomeInCents,
-                      )
-                    : 'Não informado'}
+                    ? formatCurrency(monthlyIncomeInCents)
+                    : bankTransactions.length > 0
+                      ? `-${formatCurrency(bankExpensesTotalCents)}`
+                      : 'Não informado'}
                 </strong>
               </article>
 
               <article className={styles.summaryItem}>
-                <span>
-                  Fatura atual
-                </span>
-
+                <span>Fatura atual</span>
                 <strong>
                   {hasCreditCard
-                    ? formatCurrency(
-                        currentInvoiceInCents,
-                      )
+                    ? formatCurrency(currentInvoiceInCents)
                     : 'Não informado'}
                 </strong>
               </article>
@@ -1036,7 +564,6 @@ export function BankDetailsPage() {
                     ? 'Reservado (Cofrinhos)'
                     : 'Investido / Reservado'}
                 </span>
-
                 <strong>
                   {activeInvestments.length > 0 ||
                   bankReservedBalances.length > 0
@@ -1051,15 +578,12 @@ export function BankDetailsPage() {
             <Button
               type="button"
               fullWidth
-              onClick={
-                openAddBalanceModal
-              }
+              onClick={() => setIsAddBalanceModalOpen(true)}
             >
               <Plus
                 size={18}
                 aria-hidden="true"
               />
-
               {accountDetails
                 ? 'Editar saldo atual'
                 : 'Adicionar saldo atual'}
@@ -1067,193 +591,401 @@ export function BankDetailsPage() {
           </div>
         </section>
 
-        <PluggyInvestmentsPanel
-          investments={investments}
-          reservedBalances={bankReservedBalances}
-          onAddInvestment={openInvestmentForm}
-        />
+        {/* HUB DE BLOCOS INTERATIVOS (Mobile-First & Zero Scroll Gigante) */}
+        <section aria-label="Módulos da instituição">
+          <div className={styles.blocksHeadingRow}>
+            <h2>Áreas de {bank.label}</h2>
+            <span>Toque em um bloco para alternar a visão</span>
+          </div>
 
-        <section
-          className={styles.content}
-          aria-labelledby="financial-information-title"
-        >
-          <header className={styles.contentHeader}>
-            <div>
-              <span className={styles.eyebrow}>
-                Organização financeira
-              </span>
+          <div
+            className={styles.blocksGrid}
+            role="tablist"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBlock === 'statement'}
+              className={[
+                styles.blockCard,
+                activeBlock === 'statement'
+                  ? styles.blockCardActive
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => setActiveBlock('statement')}
+            >
+              <div className={styles.blockCardTop}>
+                <span className={styles.blockIcon}>
+                  <ReceiptText size={20} />
+                </span>
+                <span className={styles.blockCountPill}>
+                  {bankTransactions.length} mov.
+                </span>
+              </div>
 
-              <h2 id="financial-information-title">
-                Informações da instituição
-              </h2>
+              <div className={styles.blockCardBody}>
+                <strong>Extrato & Rendas</strong>
+                <span>
+                  +{formatCurrency(bankIncomesFromTxCents)}{' '}
+                  • -{formatCurrency(bankExpensesTotalCents)}
+                </span>
+              </div>
+            </button>
 
-              <p>
-                Preencha cada seção no seu ritmo. Nenhuma
-                informação financeira é obrigatória neste
-                protótipo.
-              </p>
-            </div>
-          </header>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBlock === 'cards'}
+              className={[
+                styles.blockCard,
+                activeBlock === 'cards'
+                  ? styles.blockCardActive
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => setActiveBlock('cards')}
+            >
+              <div className={styles.blockCardTop}>
+                <span className={styles.blockIcon}>
+                  <CreditCardIcon size={20} />
+                </span>
+                <span className={styles.blockCountPill}>
+                  {creditCards.length}{' '}
+                  {creditCards.length === 1
+                    ? 'cartão'
+                    : 'cartões'}
+                </span>
+              </div>
 
-          <div className={styles.sections}>
-            <EmptySection
-              icon={
-                <Banknote
-                  size={24}
-                  aria-hidden="true"
-                />
-              }
-              title="Saldo e conta"
-              description={
-                accountDetails
-                  ? `${accountDetails.nickname}. Saldo atualizado em ${formatReferenceDate(
-                      accountDetails
-                        .referenceDate,
-                    )}.`
-                  : 'Informe o saldo atual e o tipo de conta que você possui nesta instituição.'
-              }
-              buttonLabel={
-                accountDetails
-                  ? 'Editar saldo'
-                  : 'Adicionar saldo'
-              }
-              onAction={
-                openAddBalanceModal
-              }
-            />
+              <div className={styles.blockCardBody}>
+                <strong>Cartões & Parcelas</strong>
+                <span>
+                  Fatura:{' '}
+                  {formatCurrency(currentInvoiceInCents)} •{' '}
+                  {activeInstallments.length} parcelas
+                </span>
+              </div>
+            </button>
 
-            <EmptySection
-              icon={
-                <CircleDollarSign
-                  size={24}
-                  aria-hidden="true"
-                />
-              }
-              title="Recebimentos"
-              description={
-                incomeSources.length > 0
-                  ? `${incomeSources.length} ${
-                      incomeSources.length === 1
-                        ? 'fonte cadastrada'
-                        : 'fontes cadastradas'
-                    } nesta instituição.`
-                  : 'Informe salários, freelances ou outras entradas recebidas nesta instituição.'
-              }
-              buttonLabel="Adicionar recebimento"
-              onAction={
-                openIncomeForm
-              }
-            />
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBlock === 'investments'}
+              className={[
+                styles.blockCard,
+                activeBlock === 'investments'
+                  ? styles.blockCardActive
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => setActiveBlock('investments')}
+            >
+              <div className={styles.blockCardTop}>
+                <span className={styles.blockIcon}>
+                  <ChartLine size={20} />
+                </span>
+                <span className={styles.blockCountPill}>
+                  {totalInvestmentsAndCofrinhosCount} itens
+                </span>
+              </div>
 
-            <EmptySection
-              icon={
-                <CreditCardIcon
-                  size={24}
-                  aria-hidden="true"
-                />
-              }
-              title="Cartões"
-              description={
-                creditCardsDescription
-              }
-              buttonLabel={
-                creditCards.length > 0
-                  ? 'Adicionar outro cartão'
-                  : 'Adicionar cartão'
-              }
-              onAction={
-                openCreditCardForm
-              }
-            />
+              <div className={styles.blockCardBody}>
+                <strong>Investimentos</strong>
+                <span>
+                  Total:{' '}
+                  {formatCurrency(
+                    combinedInvestedAndReservedCents,
+                  )}
+                </span>
+              </div>
+            </button>
 
-            <EmptySection
-              icon={
-                <ReceiptText
-                  size={24}
-                  aria-hidden="true"
-                />
-              }
-              title="Parcelas"
-              description={
-                installmentsDescription
-              }
-              buttonLabel={
-                installments.length > 0
-                  ? 'Adicionar outra parcela'
-                  : 'Adicionar parcela'
-              }
-              onAction={
-                openInstallmentForm
-              }
-            />
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBlock === 'analytics'}
+              className={[
+                styles.blockCard,
+                activeBlock === 'analytics'
+                  ? styles.blockCardActive
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => setActiveBlock('analytics')}
+            >
+              <div className={styles.blockCardTop}>
+                <span className={styles.blockIcon}>
+                  <PieChart size={20} />
+                </span>
+                <span className={styles.blockCountPill}>
+                  IA Ready
+                </span>
+              </div>
 
-            <EmptySection
-              icon={
-                <ChartLine
-                  size={24}
-                  aria-hidden="true"
-                />
-              }
-              title="Investimentos"
-              description={
-                investmentsDescription
-              }
-              buttonLabel={
-                investments.length > 0
-                  ? 'Adicionar outro investimento'
-                  : 'Adicionar investimento'
-              }
-              onAction={
-                openInvestmentForm
-              }
-            />
+              <div className={styles.blockCardBody}>
+                <strong>Gráficos & Raio-X</strong>
+                <span>Fluxo, limite e categorias</span>
+              </div>
+            </button>
           </div>
         </section>
 
-        <IncomeSourcesList
-          incomeSources={
-            incomeSources
-          }
-          onAddIncome={
-            openIncomeForm
-          }
-          onEditIncome={
-            handleEditIncome
-          }
-          onRemoveIncome={
-            handleRemoveIncome
-          }
-        />
+        {/* PALCO DO BLOCO SELECIONADO */}
+        <div
+          key={activeBlock}
+          className={styles.stagePanel}
+        >
+          {activeBlock === 'statement' ? (
+            <>
+              <div className={styles.stageToolbar}>
+                <div className={styles.stageToolbarInfo}>
+                  <strong>
+                    {showIncomesInStatement
+                      ? `Fontes de Renda Fixas (${incomeSources.length})`
+                      : `Extrato Completo de ${bank.label}`}
+                  </strong>
+                  <span>
+                    {showIncomesInStatement
+                      ? 'Gerencie salários, pró-labore e entradas recorrentes vinculadas a este banco.'
+                      : 'Entradas e saídas da conta, cartão e lançamentos manuais.'}
+                  </span>
+                </div>
 
-        <CreditCardsList
-          creditCards={
-            creditCards
-          }
-          onAddCreditCard={
-            openCreditCardForm
-          }
-          onEditCreditCard={
-            handleEditCreditCard
-          }
-          onRemoveCreditCard={
-            handleRemoveCreditCard
-          }
-        />
+                <div className={styles.stageToolbarActions}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      setShowIncomesInStatement((v) => !v)
+                    }
+                  >
+                    <CircleDollarSign size={17} />
+                    {showIncomesInStatement
+                      ? 'Voltar para o Extrato'
+                      : `Ver rendas recorrentes (${incomeSources.length})`}
+                  </Button>
 
-        <InstallmentsList
-          installments={
-            installments
-          }
-          creditCards={
-            creditCards
-          }
-          onAddInstallment={
-            openInstallmentForm
-          }
-          onAdvanceInstallment={
-            handleAdvanceInstallment
-          }
-        />
+                  {showIncomesInStatement ? (
+                    <Button
+                      type="button"
+                      onClick={openIncomeForm}
+                    >
+                      <Plus size={17} />
+                      Adicionar renda
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              {showIncomesInStatement ? (
+                incomeSources.length > 0 ? (
+                  <IncomeSourcesList
+                    incomeSources={incomeSources}
+                    onAddIncome={openIncomeForm}
+                    onEditIncome={handleEditIncome}
+                    onRemoveIncome={handleRemoveIncome}
+                  />
+                ) : (
+                  <div className={styles.stageEmptyCard}>
+                    <CircleDollarSign size={32} />
+                    <h3>
+                      Nenhuma fonte de renda fixa cadastrada
+                    </h3>
+                    <p>
+                      Cadastre seu salário ou entradas
+                      recorrentes recebidas em {bank.label}.
+                    </p>
+                    <Button
+                      type="button"
+                      onClick={openIncomeForm}
+                    >
+                      <Plus size={17} />
+                      Cadastrar recebimento
+                    </Button>
+                  </div>
+                )
+              ) : (
+                <BankStatementSection
+                  title={`Extrato de ${bank.label}`}
+                  subtitle="Entradas e saídas sincronizadas da conta e do cartão desta instituição, além dos seus lançamentos manuais."
+                  transactions={bankTransactions}
+                  fixedBank={bank}
+                  onCreateTransaction={addManualTransaction}
+                  onDeleteManualTransaction={
+                    removeManualTransaction
+                  }
+                />
+              )}
+            </>
+          ) : null}
+
+          {activeBlock === 'cards' ? (
+            <>
+              <div className={styles.stageToolbar}>
+                <div className={styles.stageToolbarInfo}>
+                  <strong>
+                    {showInstallmentsInCards
+                      ? `Compras Parceladas (${installments.length})`
+                      : `Cartões em ${bank.label} (${creditCards.length})`}
+                  </strong>
+                  <span>
+                    {showInstallmentsInCards
+                      ? `Compromisso mensal ativo: ${formatCurrency(monthlyInstallmentCommitmentInCents)}`
+                      : `Fatura atual somada: ${formatCurrency(currentInvoiceInCents)}`}
+                  </span>
+                </div>
+
+                <div className={styles.stageToolbarActions}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      setShowInstallmentsInCards((v) => !v)
+                    }
+                  >
+                    <ReceiptText size={17} />
+                    {showInstallmentsInCards
+                      ? `Voltar para cartões (${creditCards.length})`
+                      : `Ver parcelas (${installments.length})`}
+                  </Button>
+
+                  {showInstallmentsInCards ? (
+                    <Button
+                      type="button"
+                      disabled={creditCards.length === 0}
+                      onClick={() =>
+                        setIsInstallmentFormOpen(true)
+                      }
+                    >
+                      <Plus size={17} />
+                      Nova parcela
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      onClick={openCreditCardForm}
+                    >
+                      <Plus size={17} />
+                      Novo cartão
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              {showInstallmentsInCards ? (
+                installments.length > 0 ? (
+                  <InstallmentsList
+                    installments={installments}
+                    creditCards={creditCards}
+                    onAddInstallment={() =>
+                      setIsInstallmentFormOpen(true)
+                    }
+                    onAdvanceInstallment={
+                      handleAdvanceInstallment
+                    }
+                  />
+                ) : (
+                  <div className={styles.stageEmptyCard}>
+                    <ReceiptText size={32} />
+                    <h3>
+                      Nenhuma compra parcelada registrada
+                    </h3>
+                    <p>
+                      As parcelas detectadas na fatura via
+                      Open Finance ou adicionadas
+                      manualmente aparecem aqui.
+                    </p>
+                    {creditCards.length > 0 ? (
+                      <Button
+                        type="button"
+                        onClick={() =>
+                          setIsInstallmentFormOpen(true)
+                        }
+                      >
+                        <Plus size={17} />
+                        Adicionar compra parcelada
+                      </Button>
+                    ) : null}
+                  </div>
+                )
+              ) : creditCards.length > 0 ? (
+                <CreditCardsList
+                  creditCards={creditCards}
+                  onAddCreditCard={openCreditCardForm}
+                  onEditCreditCard={handleEditCreditCard}
+                  onRemoveCreditCard={
+                    handleRemoveCreditCard
+                  }
+                />
+              ) : (
+                <div className={styles.stageEmptyCard}>
+                  <CreditCardIcon size={32} />
+                  <h3>Nenhum cartão vinculado</h3>
+                  <p>
+                    Adicione um cartão manualmente ou
+                    sincronize via Open Finance.
+                  </p>
+                  <Button
+                    type="button"
+                    onClick={openCreditCardForm}
+                  >
+                    <Plus size={17} />
+                    Adicionar cartão
+                  </Button>
+                </div>
+              )}
+            </>
+          ) : null}
+
+          {activeBlock === 'investments' ? (
+            totalInvestmentsAndCofrinhosCount > 0 ? (
+              <PluggyInvestmentsPanel
+                investments={investments}
+                reservedBalances={bankReservedBalances}
+                onAddInvestment={() =>
+                  setIsInvestmentFormOpen(true)
+                }
+              />
+            ) : (
+              <div className={styles.stageEmptyCard}>
+                <ChartLine size={32} />
+                <h3>
+                  Nenhum investimento ou cofrinho encontrado
+                </h3>
+                <p>
+                  Registre aplicações mantidas em{' '}
+                  {bank.label} ou sincronize via Open
+                  Finance.
+                </p>
+                <Button
+                  type="button"
+                  onClick={() =>
+                    setIsInvestmentFormOpen(true)
+                  }
+                >
+                  <Plus size={17} />
+                  Adicionar investimento
+                </Button>
+              </div>
+            )
+          ) : null}
+
+          {activeBlock === 'analytics' ? (
+            <BankAnalyticsBlock
+              bankName={bank.label}
+              transactions={bankTransactions}
+              creditCards={creditCards}
+              investedAndReservedCents={
+                combinedInvestedAndReservedCents
+              }
+            />
+          ) : null}
+        </div>
 
         <aside className={styles.securityNotice}>
           <WalletCards
@@ -1265,7 +997,6 @@ export function BankDetailsPage() {
             <strong>
               Não precisamos de credenciais bancárias
             </strong>
-
             <p>
               O Finance App não solicitará número completo
               de cartão, CVV, senha bancária ou código de
@@ -1275,80 +1006,42 @@ export function BankDetailsPage() {
         </aside>
 
         <AddBalanceModal
-          isOpen={
-            isAddBalanceModalOpen
-          }
+          isOpen={isAddBalanceModalOpen}
           bank={bank}
-          initialValues={
-            accountDetails
-          }
-          onClose={
-            closeAddBalanceModal
-          }
-          onSave={
-            handleSaveBalance
-          }
+          initialValues={accountDetails}
+          onClose={() => setIsAddBalanceModalOpen(false)}
+          onSave={handleSaveBalance}
         />
 
         <IncomeForm
-          isOpen={
-            isIncomeFormOpen
-          }
+          isOpen={isIncomeFormOpen}
           bank={bank}
-          initialValues={
-            selectedIncomeSource
-          }
-          onClose={
-            closeIncomeForm
-          }
-          onSave={
-            handleSaveIncome
-          }
+          initialValues={selectedIncomeSource}
+          onClose={closeIncomeForm}
+          onSave={handleSaveIncome}
         />
 
         <CreditCardForm
-          isOpen={
-            isCreditCardFormOpen
-          }
+          isOpen={isCreditCardFormOpen}
           bank={bank}
-          initialValues={
-            selectedCreditCard
-          }
-          onClose={
-            closeCreditCardForm
-          }
-          onSave={
-            handleSaveCreditCard
-          }
+          initialValues={selectedCreditCard}
+          onClose={closeCreditCardForm}
+          onSave={handleSaveCreditCard}
         />
 
         <InstallmentForm
-          isOpen={
-            isInstallmentFormOpen
-          }
+          isOpen={isInstallmentFormOpen}
           bank={bank}
-          creditCards={
-            creditCards
-          }
-          onClose={
-            closeInstallmentForm
-          }
-          onSave={
-            handleSaveInstallment
-          }
+          creditCards={creditCards}
+          onClose={() => setIsInstallmentFormOpen(false)}
+          onSave={handleSaveInstallment}
         />
 
         <InvestmentForm
-          isOpen={
-            isInvestmentFormOpen
-          }
+          isOpen={isInvestmentFormOpen}
           bank={bank}
-          onClose={
-            closeInvestmentForm
-          }
-          onSave={
-            handleSaveInvestment
-          }
+          onClose={() => setIsInvestmentFormOpen(false)}
+          onSave={handleSaveInvestment}
         />
       </div>
     </main>

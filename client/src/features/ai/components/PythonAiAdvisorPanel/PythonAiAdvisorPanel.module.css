@@ -1,0 +1,306 @@
+.container {
+  display: grid;
+  gap: 18px;
+}
+
+.topCard {
+  padding: 24px 26px;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--color-primary-200);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 16px 40px rgba(16, 42, 56, 0.06);
+}
+
+.topHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.agentIdentity {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.agentAvatar {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  color: #ffffff;
+  background: linear-gradient(
+    135deg,
+    var(--color-primary-500) 0%,
+    var(--color-primary-800) 100%
+  );
+  border-radius: 15px;
+  box-shadow: 0 10px 24px rgba(19, 138, 107, 0.25);
+}
+
+.agentIdentity h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 1.32rem;
+  letter-spacing: -0.025em;
+}
+
+.agentBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.pillPython,
+.pillRates,
+.pillMemoryBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 0.73rem;
+  font-weight: 800;
+}
+
+.pillPython {
+  color: #0f5132;
+  background: #d1fae5;
+  border: 1px solid #a7f3d0;
+}
+
+.pillRates {
+  color: #0369a1;
+  background: #e0f2fe;
+  border: 1px solid #bae6fd;
+}
+
+.pillMemoryBtn {
+  color: #6d28d9;
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  cursor: pointer;
+}
+
+.pillMemoryBtn:hover {
+  background: #ede9fe;
+}
+
+.planGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 12px;
+}
+
+.planBox {
+  padding: 14px 16px;
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 15px;
+}
+
+.planBox span {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.planBox strong {
+  display: block;
+  margin-top: 6px;
+  color: var(--color-text);
+  font-size: 1.2rem;
+  font-weight: 900;
+}
+
+.planBox small {
+  display: block;
+  margin-top: 3px;
+  color: var(--color-text-muted);
+  font-size: 0.74rem;
+}
+
+.memoriesDrawer {
+  margin-top: 16px;
+  padding: 16px 18px;
+  background: #faf8ff;
+  border: 1px solid #ddd6fe;
+  border-radius: 16px;
+}
+
+.memoriesDrawer h3 {
+  margin: 0 0 10px;
+  color: #5b21b6;
+  font-size: 0.88rem;
+}
+
+.memoryList {
+  display: grid;
+  gap: 8px;
+}
+
+.memoryItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid #ede9fe;
+  border-radius: 10px;
+  font-size: 0.83rem;
+}
+
+.memoryDelete {
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.memoryDelete:hover {
+  color: var(--color-danger);
+}
+
+/* Janela do Chat */
+.chatBox {
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 18px 46px rgba(16, 42, 56, 0.06);
+  overflow: hidden;
+}
+
+.quickPrompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 20px;
+  background: var(--color-background);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.promptChip {
+  padding: 7px 13px;
+  color: var(--color-primary-800);
+  background: #ffffff;
+  border: 1px solid var(--color-primary-200);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  font-size: 0.79rem;
+  font-weight: 700;
+  transition: all var(--transition-fast);
+}
+
+.promptChip:hover:not(:disabled) {
+  background: var(--color-primary-50);
+  border-color: var(--color-primary-400);
+  transform: translateY(-1px);
+}
+
+.messagesArea {
+  display: grid;
+  gap: 14px;
+  max-height: 490px;
+  min-height: 280px;
+  overflow-y: auto;
+  padding: 22px;
+}
+
+.msgRowUser {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.msgRowAssistant {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.bubbleUser,
+.bubbleAssistant {
+  max-width: min(84%, 680px);
+  padding: 14px 17px;
+  border-radius: 18px;
+  font-size: 0.91rem;
+  line-height: 1.58;
+}
+
+.bubbleUser {
+  color: #ffffff;
+  background: var(--color-primary-600);
+  border-bottom-right-radius: 5px;
+}
+
+.bubbleAssistant {
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-bottom-left-radius: 5px;
+}
+
+.msgParagraph {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+}
+
+.msgParagraph:last-child {
+  margin-bottom: 0;
+}
+
+.toolsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--color-border-strong);
+}
+
+.toolBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  color: var(--color-primary-800);
+  background: #ffffff;
+  border: 1px solid var(--color-primary-200);
+  border-radius: 6px;
+  font-size: 0.69rem;
+  font-weight: 800;
+}
+
+.inputBar {
+  display: flex;
+  gap: 10px;
+  padding: 16px 20px;
+  background: #ffffff;
+  border-top: 1px solid var(--color-border);
+}
+
+.chatInput {
+  flex: 1;
+  min-height: 46px;
+  padding: 0 15px;
+  color: var(--color-text);
+  background: var(--color-background);
+  border: 1px solid var(--color-border);
+  border-radius: 13px;
+  font-size: 0.92rem;
+  outline: none;
+}
+
+.chatInput:focus {
+  background: #ffffff;
+  border-color: var(--color-primary-500);
+}

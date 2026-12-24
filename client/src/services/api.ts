@@ -109,6 +109,9 @@ export interface ApiUser {
   id: string
   username: string
   email: string
+  profession?: string | null
+  jobRole?: string | null
+  monthlySalaryInCents?: number | null
   maxBankConnections: number
   connectedBanksCount?: number
   remainingBankSlots?: number
@@ -162,6 +165,7 @@ export interface SyncedBankApiResult {
 export interface ApiTransactionItem {
   id: string
   bankId: string | null
+  sourceType?: 'ACCOUNT' | 'CARD'
   direction: 'INCOME' | 'EXPENSE'
   description: string
   category: string
@@ -173,6 +177,16 @@ export interface ApiTransactionItem {
   notes: string | null
 }
 
+export interface CreateManualTransactionPayload {
+  bankCode?: string
+  direction: 'INCOME' | 'EXPENSE'
+  description: string
+  category: string
+  amountInCents: number
+  occurredOn: string
+  notes?: string | null
+}
+
 export interface ApiReservedBalanceItem {
   id: string
   bankId: string
@@ -181,6 +195,26 @@ export interface ApiReservedBalanceItem {
   amountInCents: number
   rateDescription: string | null
   updatedAt: string
+}
+
+export interface ApiFixedExpenseItem {
+  id: string
+  title: string
+  category: string
+  amountInCents: number
+  dueDay: number | null
+  status: 'active' | 'completed'
+  notes: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface FixedExpensePayload {
+  title: string
+  category: string
+  amountInCents: number
+  dueDay?: number | null
+  notes?: string | null
 }
 
 export interface FinanceOverviewResponse {
@@ -199,6 +233,7 @@ export interface FinanceOverviewResponse {
     totalIncomeTransactionsInCents: number
     totalExpenseTransactionsInCents: number
     activeInstallmentsMonthlyInCents: number
+    activeFixedExpensesMonthlyInCents?: number
   }
   accounts: Array<
     BankAccountDetails & { id: string; origin: string }
@@ -208,6 +243,7 @@ export interface FinanceOverviewResponse {
   incomes: IncomeSource[]
   installments: InstallmentPurchase[]
   investments: Investment[]
+  fixedExpenses?: ApiFixedExpenseItem[]
   recentTransactions: ApiTransactionItem[]
 }
 
@@ -216,10 +252,24 @@ export const authApi = {
     username: string
     email: string
     password: string
+    profession?: string | null
+    jobRole?: string | null
+    monthlySalaryInCents?: number | null
     banks?: string[]
   }): Promise<AuthResponse> {
     return apiRequest<AuthResponse>('/auth/register', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateProfile(payload: {
+    profession: string | null
+    jobRole: string | null
+    monthlySalaryInCents: number | null
+  }): Promise<{ user: ApiUser }> {
+    return apiRequest<{ user: ApiUser }>('/auth/profile', {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     })
   },
@@ -427,5 +477,145 @@ export const financeApi = {
         body: JSON.stringify(payload),
       },
     )
+  },
+
+  createTransaction(
+    payload: CreateManualTransactionPayload,
+  ): Promise<ApiTransactionItem> {
+    return apiRequest('/finance/transactions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  deleteTransaction(
+    transactionId: string,
+  ): Promise<{ deleted: boolean }> {
+    return apiRequest(
+      `/finance/transactions/${encodeURIComponent(transactionId)}`,
+      { method: 'DELETE' },
+    )
+  },
+
+  createFixedExpense(
+    payload: FixedExpensePayload,
+  ): Promise<ApiFixedExpenseItem> {
+    return apiRequest('/finance/fixed-expenses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  updateFixedExpense(
+    id: string,
+    payload: FixedExpensePayload,
+  ): Promise<ApiFixedExpenseItem> {
+    return apiRequest(
+      `/finance/fixed-expenses/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    )
+  },
+
+  setFixedExpenseStatus(
+    id: string,
+    status: 'active' | 'completed',
+  ): Promise<{ id: string; status: 'active' | 'completed' }> {
+    return apiRequest(
+      `/finance/fixed-expenses/${encodeURIComponent(id)}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      },
+    )
+  },
+
+  deleteFixedExpense(
+    id: string,
+  ): Promise<{ deleted: boolean }> {
+    return apiRequest(
+      `/finance/fixed-expenses/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    )
+  },
+}
+
+export interface AiMonthlyPlan {
+  hasSalaryConfigured: boolean
+  profession: string | null
+  jobRole: string | null
+  monthlySalaryInCents: number
+  fixedExpensesInCents: number
+  installmentsMonthlyInCents: number
+  totalCommittedInCents: number
+  freeCashflowInCents: number
+  recommendedInvestmentInCents: number
+  recommendedLeisureInCents: number
+  recommendedDailyLivingInCents: number
+  emergencyReserveTargetInCents: number
+  currentNetWorthInCents: number
+  currentInvoicesInCents: number
+}
+
+export interface AiMemoryItem {
+  id: string
+  category: string
+  fact: string
+}
+
+export interface AiChatMessageItem {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  toolsUsed?: string[]
+  createdAt?: string
+}
+
+export interface AiDashboardResponse {
+  agentName: string
+  geminiConfigured: boolean
+  mode: string
+  marketRates: {
+    selic_annual_pct: number
+    cdi_annual_pct: number
+    reference_date: string
+    source: string
+  }
+  plan: AiMonthlyPlan
+  memories: AiMemoryItem[]
+  messages: AiChatMessageItem[]
+}
+
+export const aiApi = {
+  getDashboard(): Promise<AiDashboardResponse> {
+    return apiRequest('/ai/dashboard')
+  },
+
+  sendMessage(message: string): Promise<{
+    agentName: string
+    mode: string
+    geminiConfigured: boolean
+    reply: string
+    toolsUsed: string[]
+    plan: AiMonthlyPlan
+    memories: AiMemoryItem[]
+  }> {
+    return apiRequest('/ai/chat', {
+      method: 'POST',
+      body: JSON.stringify({ message }),
+    })
+  },
+
+  deleteMemory(id: string): Promise<{ deleted: boolean }> {
+    return apiRequest(
+      `/ai/memories/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    )
+  },
+
+  clearHistory(): Promise<{ cleared: boolean }> {
+    return apiRequest('/ai/history', { method: 'DELETE' })
   },
 }

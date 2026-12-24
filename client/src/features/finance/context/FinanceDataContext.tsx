@@ -12,7 +12,9 @@ import {
   financeApi,
   MAX_CONNECTED_BANKS,
   openFinanceApi,
+  type CreateManualTransactionPayload,
   type FinanceOverviewResponse,
+  type FixedExpensePayload,
 } from '../../../services/api'
 import { openPluggyConnectWidget } from '../../../services/pluggy-connect-loader'
 import { useAuth } from '../../auth/context/AuthContext'
@@ -34,6 +36,24 @@ interface FinanceDataContextValue {
   ) => Promise<boolean>
   syncBank: (bankCode: string) => Promise<void>
   disconnectBank: (bankCode: string) => Promise<void>
+  addManualTransaction: (
+    payload: CreateManualTransactionPayload,
+  ) => Promise<void>
+  removeManualTransaction: (
+    transactionId: string,
+  ) => Promise<void>
+  addFixedExpense: (
+    payload: FixedExpensePayload,
+  ) => Promise<void>
+  editFixedExpense: (
+    id: string,
+    payload: FixedExpensePayload,
+  ) => Promise<void>
+  toggleFixedExpenseStatus: (
+    id: string,
+    status: 'active' | 'completed',
+  ) => Promise<void>
+  removeFixedExpense: (id: string) => Promise<void>
 }
 
 const FinanceDataContext =
@@ -258,6 +278,68 @@ export function FinanceDataProvider({
     [refreshFinanceData],
   )
 
+  const addManualTransaction = useCallback(
+    async (
+      payload: CreateManualTransactionPayload,
+    ): Promise<void> => {
+      setErrorMessage(null)
+      await financeApi.createTransaction(payload)
+      await refreshFinanceData()
+    },
+    [refreshFinanceData],
+  )
+
+  const removeManualTransaction = useCallback(
+    async (transactionId: string): Promise<void> => {
+      setErrorMessage(null)
+      await financeApi.deleteTransaction(transactionId)
+      await refreshFinanceData()
+    },
+    [refreshFinanceData],
+  )
+
+  const addFixedExpense = useCallback(
+    async (payload: FixedExpensePayload): Promise<void> => {
+      setErrorMessage(null)
+      await financeApi.createFixedExpense(payload)
+      await refreshFinanceData()
+    },
+    [refreshFinanceData],
+  )
+
+  const editFixedExpense = useCallback(
+    async (
+      id: string,
+      payload: FixedExpensePayload,
+    ): Promise<void> => {
+      setErrorMessage(null)
+      await financeApi.updateFixedExpense(id, payload)
+      await refreshFinanceData()
+    },
+    [refreshFinanceData],
+  )
+
+  const toggleFixedExpenseStatus = useCallback(
+    async (
+      id: string,
+      status: 'active' | 'completed',
+    ): Promise<void> => {
+      setErrorMessage(null)
+      await financeApi.setFixedExpenseStatus(id, status)
+      await refreshFinanceData()
+    },
+    [refreshFinanceData],
+  )
+
+  const removeFixedExpense = useCallback(
+    async (id: string): Promise<void> => {
+      setErrorMessage(null)
+      await financeApi.deleteFixedExpense(id)
+      await refreshFinanceData()
+    },
+    [refreshFinanceData],
+  )
+
   const value = useMemo<FinanceDataContextValue>(
     () => ({
       overview,
@@ -274,6 +356,12 @@ export function FinanceDataProvider({
       openLivePluggyWidget,
       syncBank,
       disconnectBank,
+      addManualTransaction,
+      removeManualTransaction,
+      addFixedExpense,
+      editFixedExpense,
+      toggleFixedExpenseStatus,
+      removeFixedExpense,
     }),
     [
       overview,
@@ -290,6 +378,12 @@ export function FinanceDataProvider({
       openLivePluggyWidget,
       syncBank,
       disconnectBank,
+      addManualTransaction,
+      removeManualTransaction,
+      addFixedExpense,
+      editFixedExpense,
+      toggleFixedExpenseStatus,
+      removeFixedExpense,
     ],
   )
 

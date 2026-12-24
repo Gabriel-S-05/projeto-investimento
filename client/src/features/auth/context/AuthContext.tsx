@@ -21,7 +21,16 @@ interface RegisterInput {
   username: string
   email: string
   password: string
+  profession?: string | null
+  jobRole?: string | null
+  monthlySalaryInCents?: number | null
   banks: string[]
+}
+
+interface UpdateCareerProfileInput {
+  profession: string | null
+  jobRole: string | null
+  monthlySalaryInCents: number | null
 }
 
 interface AuthContextValue {
@@ -34,6 +43,9 @@ interface AuthContextValue {
   ) => Promise<void>
   registerAndConnectBanks: (
     input: RegisterInput,
+  ) => Promise<void>
+  updateCareerProfile: (
+    input: UpdateCareerProfileInput,
   ) => Promise<void>
   logout: () => void
   refreshSession: () => Promise<void>
@@ -99,6 +111,10 @@ export function AuthProvider({
         username: input.username,
         email: input.email,
         password: input.password,
+        profession: input.profession ?? null,
+        jobRole: input.jobRole ?? null,
+        monthlySalaryInCents:
+          input.monthlySalaryInCents ?? null,
         banks: input.banks,
       })
 
@@ -120,6 +136,16 @@ export function AuthProvider({
     [],
   )
 
+  const updateCareerProfile = useCallback(
+    async (
+      input: UpdateCareerProfileInput,
+    ): Promise<void> => {
+      const response = await authApi.updateProfile(input)
+      setUser(response.user)
+    },
+    [],
+  )
+
   const logout = useCallback(() => {
     setSessionToken(null)
     setUser(null)
@@ -132,6 +158,7 @@ export function AuthProvider({
       isLoading,
       login,
       registerAndConnectBanks,
+      updateCareerProfile,
       logout,
       refreshSession,
     }),
@@ -140,6 +167,7 @@ export function AuthProvider({
       isLoading,
       login,
       registerAndConnectBanks,
+      updateCareerProfile,
       logout,
       refreshSession,
     ],
