@@ -7,6 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev:client": "npm run dev --workspace client",
     "dev:server": "npm run dev --workspace server",
+    "dev:ai": ".\\ai-agent\\.venv\\Scripts\\python.exe -m uvicorn main:app --app-dir ai-agent --host 127.0.0.1 --port 8000 --reload",
     "build:client": "npm run build --workspace client",
     "build:server": "npm run build --workspace server"
   },

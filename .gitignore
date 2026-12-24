@@ -1,5 +1,9 @@
-﻿# Dependencies
+# Dependencies
 node_modules/
+.venv/
+ai-agent/.venv/
+__pycache__/
+*.pyc
 
 # Builds and test coverage
 dist/
