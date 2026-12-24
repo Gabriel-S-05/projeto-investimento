@@ -59,6 +59,7 @@ import { useBanks } from '../context/BanksContext'
 import { bankIcons } from '../data/bank-icons'
 import { getBankTheme } from '../data/bank-themes'
 import type { BankAccountDetails } from '../types/bank-details'
+import { navigateWithBankCardTransition } from '../utils/bank-card-transition'
 
 import styles from './BankDetailsPage.module.css'
 
@@ -218,26 +219,18 @@ export function BankDetailsPage() {
   )
 
   const handleBackToBanks = useCallback((): void => {
-    const transitionDocument = document as Document & {
-      startViewTransition?: (
-        updateCallback: () => void,
-      ) => unknown
-    }
-
-    if (
-      !window.matchMedia(
-        '(prefers-reduced-motion: reduce)',
-      ).matches &&
-      transitionDocument.startViewTransition
-    ) {
-      transitionDocument.startViewTransition(() => {
-        navigate(routePaths.banks)
-      })
+    if (!bankId) {
+      navigate(routePaths.banks)
       return
     }
 
-    navigate(routePaths.banks)
-  }, [navigate])
+    navigateWithBankCardTransition({
+      bankCode: bankId,
+      updateRoute: () => {
+        navigate(routePaths.banks)
+      },
+    })
+  }, [bankId, navigate])
 
   const handleSaveBalance = useCallback(
     (updatedAccountDetails: BankAccountDetails): void => {

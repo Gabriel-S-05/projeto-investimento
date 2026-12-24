@@ -417,7 +417,7 @@ Ao informar uma URL de banco nao selecionado, a pagina redireciona para `/bancos
 
 - Os cartões de banco respondem ao movimento do mouse com inclinação em três eixos, spotlight, brilho e elevação.
 - O efeito 3D respeita `prefers-reduced-motion`.
-- Ao abrir ou voltar dos detalhes, navegadores compatíveis usam View Transitions para mover o mesmo cartão entre as duas posições.
+- Ao abrir ou voltar dos detalhes, o frontend usa uma transição FLIP para mover uma cópia do cartão entre as duas posições.
 - O cartão cresce ao sair da lista e recua para o bloco lateral da página de detalhes.
 
 ### Extrato

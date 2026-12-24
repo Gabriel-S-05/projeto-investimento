@@ -39,6 +39,7 @@ import { RemoveBankModal } from '../components/RemoveBankModal/IndexRemoveBankMo
 import { useBankDetails } from '../context/BankDetailsContext'
 import { useBanks } from '../context/BanksContext'
 import type { BankOption } from '../data/bank'
+import { navigateWithBankCardTransition } from '../utils/bank-card-transition'
 
 import styles from './BankPage.module.css'
 
@@ -133,25 +134,12 @@ export function BanksPage() {
   const handleViewDetails = useCallback(
     (bank: BankOption): void => {
       const nextPath = getBankDetailsPath(bank.value)
-      const transitionDocument = document as Document & {
-        startViewTransition?: (
-          updateCallback: () => void,
-        ) => unknown
-      }
-
-      if (
-        !window.matchMedia(
-          '(prefers-reduced-motion: reduce)',
-        ).matches &&
-        transitionDocument.startViewTransition
-      ) {
-        transitionDocument.startViewTransition(() => {
+      navigateWithBankCardTransition({
+        bankCode: bank.value,
+        updateRoute: () => {
           navigate(nextPath)
-        })
-        return
-      }
-
-      navigate(nextPath)
+        },
+      })
     },
     [navigate],
   )
