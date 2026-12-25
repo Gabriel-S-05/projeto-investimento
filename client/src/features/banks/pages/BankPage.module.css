@@ -510,8 +510,11 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .grid {
-    animation: none;
-  }
+/*
+ * Impede que a animação de entrada da listagem
+ * altere a posição do cartão durante a transição.
+ */
+:global(body.bank-card-transitioning) .grid {
+  animation: none !important;
+  transform: none !important;
 }

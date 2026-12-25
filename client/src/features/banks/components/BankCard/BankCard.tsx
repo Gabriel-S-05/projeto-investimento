@@ -1,7 +1,9 @@
 import {
+  useEffect,
   useRef,
   type CSSProperties,
   type MouseEvent,
+  type PointerEvent,
 } from 'react'
 import {
   ArrowRight,
@@ -35,6 +37,38 @@ interface BankCardCssVariables extends CSSProperties {
   '--bank-shadow': string
 }
 
+interface TiltState {
+  rx: number
+  ry: number
+  tx: number
+  ty: number
+  scale: number
+  gx: number
+  gy: number
+  px: number
+  py: number
+  glareOpacity: number
+  active: boolean
+}
+
+const REST_STATE: TiltState = {
+  rx: 0,
+  ry: 0,
+  tx: 0,
+  ty: 0,
+  scale: 1,
+  gx: 50,
+  gy: 20,
+  px: 0,
+  py: 0,
+  glareOpacity: 0,
+  active: false,
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
 export function BankCard({
   bank,
   holderName = 'Finance App',
@@ -45,7 +79,12 @@ export function BankCard({
   onViewDetails,
   onRequestRemove,
 }: BankCardProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null)
   const cardRef = useRef<HTMLDivElement | null>(null)
+  const rafRef = useRef<number | null>(null)
+  const targetRef = useRef<TiltState>({ ...REST_STATE })
+  const currentRef = useRef<TiltState>({ ...REST_STATE })
+
   const theme = getBankTheme(bank.value)
   const BankIcon = bankIcons[bank.value]
 
@@ -67,6 +106,110 @@ export function BankCard({
   const shouldShowActions =
     showStatus || shouldShowDetailsAction
 
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current)
+      }
+    }
+  }, [])
+
+  function applyCardVars(state: TiltState): void {
+    const el = cardRef.current
+    if (!el) return
+
+    el.style.setProperty('--rx', `${state.rx.toFixed(2)}deg`)
+    el.style.setProperty('--ry', `${state.ry.toFixed(2)}deg`)
+    el.style.setProperty('--tx', `${state.tx.toFixed(2)}px`)
+    el.style.setProperty('--ty', `${state.ty.toFixed(2)}px`)
+    el.style.setProperty('--card-scale', state.scale.toFixed(4))
+    el.style.setProperty('--glare-x', `${state.gx.toFixed(1)}%`)
+    el.style.setProperty('--glare-y', `${state.gy.toFixed(1)}%`)
+    el.style.setProperty('--glare-opacity', state.glareOpacity.toFixed(3))
+    el.style.setProperty('--px', state.px.toFixed(3))
+    el.style.setProperty('--py', state.py.toFixed(3))
+  }
+
+  function startSpringLoop(): void {
+    if (rafRef.current !== null) return
+
+    const tick = (): void => {
+      const target = targetRef.current
+      const cur = currentRef.current
+      const factor = target.active ? 0.18 : 0.12
+
+      cur.rx += (target.rx - cur.rx) * factor
+      cur.ry += (target.ry - cur.ry) * factor
+      cur.tx += (target.tx - cur.tx) * factor
+      cur.ty += (target.ty - cur.ty) * factor
+      cur.scale += (target.scale - cur.scale) * factor
+      cur.gx += (target.gx - cur.gx) * factor
+      cur.gy += (target.gy - cur.gy) * factor
+      cur.px += (target.px - cur.px) * factor
+      cur.py += (target.py - cur.py) * factor
+      cur.glareOpacity += (target.glareOpacity - cur.glareOpacity) * factor
+
+      const settled =
+        !target.active &&
+        Math.abs(target.rx - cur.rx) < 0.01 &&
+        Math.abs(target.ry - cur.ry) < 0.01 &&
+        Math.abs(target.tx - cur.tx) < 0.01 &&
+        Math.abs(target.ty - cur.ty) < 0.01 &&
+        Math.abs(target.scale - cur.scale) < 0.001 &&
+        Math.abs(target.glareOpacity - cur.glareOpacity) < 0.005
+
+      if (settled) {
+        currentRef.current = { ...REST_STATE }
+        applyCardVars(currentRef.current)
+        rafRef.current = null
+        return
+      }
+
+      applyCardVars(cur)
+      rafRef.current = window.requestAnimationFrame(tick)
+    }
+
+    rafRef.current = window.requestAnimationFrame(tick)
+  }
+
+  function updateTargetFromPointer(
+    event: PointerEvent<HTMLDivElement>,
+  ): void {
+    if (event.pointerType === 'touch') return
+
+    const stage = stageRef.current
+    if (!stage) return
+
+    const rect = stage.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+
+    const nx = clamp((event.clientX - rect.left) / rect.width, 0, 1)
+    const ny = clamp((event.clientY - rect.top) / rect.height, 0, 1)
+    const dx = (nx - 0.5) * 2
+    const dy = (ny - 0.5) * 2
+
+    targetRef.current = {
+      rx: -dy * 14,
+      ry: dx * 16,
+      tx: dx * 8,
+      ty: dy * 6 - 8,
+      scale: 1.035,
+      gx: nx * 100,
+      gy: ny * 100,
+      px: dx,
+      py: dy,
+      glareOpacity: 1,
+      active: true,
+    }
+
+    startSpringLoop()
+  }
+
+  function handlePointerLeave(): void {
+    targetRef.current = { ...REST_STATE }
+    startSpringLoop()
+  }
+
   function handleRemove(
     event: MouseEvent<HTMLButtonElement>,
   ): void {
@@ -81,146 +224,120 @@ export function BankCard({
     onViewDetails?.(bank)
   }
 
-  function handleMouseMove(
-    event: MouseEvent<HTMLDivElement>,
-  ): void {
-    const el = cardRef.current
-    if (!el) return
-
-    const rect = el.getBoundingClientRect()
-    const px = (event.clientX - rect.left) / rect.width
-    const py = (event.clientY - rect.top) / rect.height
-
-    // Suave inclinação 3D entre -6.5deg e +6.5deg
-    const rotateY = ((px - 0.5) * 13).toFixed(2)
-    const rotateX = ((0.5 - py) * 11).toFixed(2)
-    const glareX = `${(px * 100).toFixed(1)}%`
-    const glareY = `${(py * 100).toFixed(1)}%`
-
-    el.style.setProperty('--rotate-x', `${rotateX}deg`)
-    el.style.setProperty('--rotate-y', `${rotateY}deg`)
-    el.style.setProperty('--glare-x', glareX)
-    el.style.setProperty('--glare-y', glareY)
-  }
-
-  function handleMouseLeave(): void {
-    const el = cardRef.current
-    if (!el) return
-
-    el.style.setProperty('--rotate-x', '0deg')
-    el.style.setProperty('--rotate-y', '0deg')
-    el.style.setProperty('--glare-x', '50%')
-    el.style.setProperty('--glare-y', '20%')
-  }
-
   return (
     <article className={styles.wrapper}>
       <div
-        ref={cardRef}
-        data-bank-card={bank.value}
-        className={[
-          styles.card,
-          shouldShowDetailsAction
-            ? styles.cardInteractive
-            : '',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-        style={cardStyle}
-        onMouseMove={handleMouseMove}
-        onMouseLeave={handleMouseLeave}
-        onClick={
-          shouldShowDetailsAction
-            ? handleViewDetails
-            : undefined
-        }
+        ref={stageRef}
+        data-bank-card-stage={bank.value}
+        className={styles.cardStage}
+        onPointerEnter={updateTargetFromPointer}
+        onPointerMove={updateTargetFromPointer}
+        onPointerLeave={handlePointerLeave}
       >
         <div
-          className={styles.glare}
-          aria-hidden="true"
-        />
-
-        <div
-          className={styles.glow}
-          aria-hidden="true"
-        />
-
-        <header className={styles.cardHeader}>
-          <div className={styles.brand}>
-            {BankIcon ? (
-              <BankIcon
-                className={styles.logoIcon}
-                size={34}
-                title={bank.label}
-                aria-hidden="true"
-              />
-            ) : (
-              <span
-                className={styles.logoFallback}
-                title={bank.label}
-              >
-                {bank.shortName}
-              </span>
-            )}
+          ref={cardRef}
+          data-bank-card={bank.value}
+          className={[
+            styles.card,
+            shouldShowDetailsAction
+              ? styles.cardInteractive
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          style={cardStyle}
+          onClick={
+            shouldShowDetailsAction
+              ? handleViewDetails
+              : undefined
+          }
+        >
+          <div
+            className={styles.cardSurface}
+            aria-hidden="true"
+          >
+            <div className={styles.glare} />
+            <div className={styles.glow} />
           </div>
 
-          {shouldShowRemoveButton ? (
-            <button
-              type="button"
-              className={styles.removeButton}
-              onClick={handleRemove}
-              aria-label={`Desconectar ${bank.label}`}
-              title={`Desconectar ${bank.label}`}
-            >
-              <Trash2
-                size={18}
-                aria-hidden="true"
-              />
-            </button>
-          ) : null}
-        </header>
+          <header className={styles.cardHeader}>
+            <div className={styles.brand}>
+              {BankIcon ? (
+                <BankIcon
+                  className={styles.logoIcon}
+                  size={34}
+                  title={bank.label}
+                  aria-hidden="true"
+                />
+              ) : (
+                <span
+                  className={styles.logoFallback}
+                  title={bank.label}
+                >
+                  {bank.shortName}
+                </span>
+              )}
+            </div>
 
-        <div
-          className={styles.cardMiddle}
-          aria-hidden="true"
-        >
-          <span className={styles.chip}>
-            <span />
-            <span />
-            <span />
-            <span />
-          </span>
+            {shouldShowRemoveButton ? (
+              <button
+                type="button"
+                data-card-remove="true"
+                className={styles.removeButton}
+                onClick={handleRemove}
+                aria-label={`Desconectar ${bank.label}`}
+                title={`Desconectar ${bank.label}`}
+              >
+                <Trash2
+                  size={18}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
+          </header>
 
-          <Wifi
-            size={25}
-            className={styles.contactless}
-          />
-        </div>
-
-        <footer className={styles.cardFooter}>
-          <div>
-            <span className={styles.holderLabel}>
-              Instituição
+          <div
+            className={styles.cardMiddle}
+            aria-hidden="true"
+          >
+            <span className={styles.chip}>
+              <span />
+              <span />
+              <span />
+              <span />
             </span>
 
-            <strong className={styles.bankName}>
-              {bank.label}
-            </strong>
+            <Wifi
+              size={25}
+              className={styles.contactless}
+            />
           </div>
 
-          <div className={styles.holder}>
-            <span>Titular</span>
+          <footer className={styles.cardFooter}>
+            <div>
+              <span className={styles.holderLabel}>
+                Instituição
+              </span>
 
-            <strong>{holderName}</strong>
-          </div>
-        </footer>
+              <strong className={styles.bankName}>
+                {bank.label}
+              </strong>
+            </div>
 
-        <div
-          className={styles.decorativeCircles}
-          aria-hidden="true"
-        >
-          <span />
-          <span />
+            <div className={styles.holder}>
+              <div
+                className={styles.decorativeCircles}
+                aria-hidden="true"
+              >
+                <span />
+                <span />
+              </div>
+
+              <span>Titular</span>
+
+              <strong>{holderName}</strong>
+            </div>
+          </footer>
         </div>
       </div>
 

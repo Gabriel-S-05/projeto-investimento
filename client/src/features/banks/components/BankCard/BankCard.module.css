@@ -2,14 +2,24 @@
   display: grid;
   gap: 13px;
   min-width: 0;
-  perspective: 1100px;
+}
+
+.cardStage {
+  position: relative;
+  min-width: 0;
 }
 
 .card {
-  --rotate-x: 0deg;
-  --rotate-y: 0deg;
+  --rx: 0deg;
+  --ry: 0deg;
+  --tx: 0px;
+  --ty: 0px;
+  --card-scale: 1;
   --glare-x: 50%;
   --glare-y: 20%;
+  --glare-opacity: 0;
+  --px: 0;
+  --py: 0;
 
   position: relative;
   display: flex;
@@ -18,30 +28,52 @@
   min-height: 210px;
   flex-direction: column;
   justify-content: space-between;
-  overflow: hidden;
   padding: 22px;
   color: var(--bank-foreground);
-  background: var(--bank-background);
-  border: 1px solid rgba(255, 255, 255, 0.26);
   border-radius: 22px;
-  box-shadow:
-    0 16px 34px -6px var(--bank-shadow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: 0 16px 34px -6px var(--bank-shadow);
   isolation: isolate;
   transform-style: preserve-3d;
   will-change: transform, box-shadow;
-  transition:
-    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 240ms ease;
+  transform:
+    perspective(850px)
+    translate3d(var(--tx), var(--ty), 0)
+    scale(var(--card-scale))
+    rotateX(var(--rx))
+    rotateY(var(--ry));
+  transition: box-shadow 260ms ease;
 }
 
 .cardInteractive {
   cursor: pointer;
 }
 
+.cardStage:hover .card {
+  box-shadow:
+    0 30px 60px -12px var(--bank-shadow),
+    0 14px 28px -10px rgba(15, 23, 42, 0.18);
+}
+
+.cardSurface {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--bank-background);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+  transform: translateZ(0);
+  transition: border-color 240ms ease;
+}
+
+.cardStage:hover .cardSurface {
+  border-color: rgba(255, 255, 255, 0.52);
+}
+
 /* Feixe diagonal de reflexo metálico ao passar o mouse */
-.card::before {
+.cardSurface::before {
   position: absolute;
   z-index: 1;
   top: -50%;
@@ -62,21 +94,25 @@
   content: "";
 }
 
-.wrapper:hover .card {
-  border-color: rgba(255, 255, 255, 0.48);
-  box-shadow:
-    0 28px 54px -10px var(--bank-shadow),
-    0 10px 24px -8px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.42);
-  transform:
-    translateY(-7px)
-    scale(1.024)
-    rotateX(var(--rotate-x))
-    rotateY(var(--rotate-y));
+.cardStage:hover .cardSurface::before {
+  left: 165%;
 }
 
-.wrapper:hover .card::before {
-  left: 165%;
+.cardSurface::after {
+  position: absolute;
+  z-index: -1;
+  right: -80px;
+  bottom: -120px;
+  width: 260px;
+  height: 260px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 50%;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  content: "";
+}
+
+.cardStage:hover .cardSurface::after {
+  transform: scale(1.08);
 }
 
 /* Spotlight dinâmico seguindo o cursor */
@@ -84,18 +120,13 @@
   position: absolute;
   z-index: 1;
   inset: 0;
-  opacity: 0;
+  opacity: var(--glare-opacity, 0);
   background: radial-gradient(
-    260px circle at var(--glare-x) var(--glare-y),
-    rgba(255, 255, 255, 0.24),
+    280px circle at var(--glare-x) var(--glare-y),
+    rgba(255, 255, 255, 0.3),
     transparent 70%
   );
-  transition: opacity 240ms ease;
   pointer-events: none;
-}
-
-.wrapper:hover .glare {
-  opacity: 1;
 }
 
 .glow {
@@ -115,25 +146,8 @@
   transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.wrapper:hover .glow {
+.cardStage:hover .glow {
   transform: scale(1.18) translate(-8px, 8px);
-}
-
-.card::after {
-  position: absolute;
-  z-index: -1;
-  right: -80px;
-  bottom: -120px;
-  width: 260px;
-  height: 260px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 50%;
-  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
-  content: "";
-}
-
-.wrapper:hover .card::after {
-  transform: scale(1.08);
 }
 
 .cardHeader {
@@ -144,6 +158,12 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  transform-style: preserve-3d;
+  transform: translate3d(
+    calc(var(--px) * 5px),
+    calc(var(--py) * 4px),
+    26px
+  );
 }
 
 .brand {
@@ -151,10 +171,11 @@
   min-width: 0;
   align-items: center;
   color: var(--bank-accent);
+  transform-origin: left center;
   transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.wrapper:hover .brand {
+.cardStage:hover .brand {
   transform: translateX(2px) scale(1.03);
 }
 
@@ -210,6 +231,12 @@
   align-items: center;
   gap: 12px;
   margin: 14px 0;
+  transform-origin: left center;
+  transform: translate3d(
+    calc(var(--px) * 7px),
+    calc(var(--py) * 5px),
+    34px
+  );
 }
 
 .chip {
@@ -233,7 +260,7 @@
     border-color 280ms ease;
 }
 
-.wrapper:hover .chip {
+.cardStage:hover .chip {
   border-color: rgba(255, 255, 255, 0.65);
   transform: scale(1.06);
 }
@@ -267,7 +294,7 @@
     opacity 260ms ease;
 }
 
-.wrapper:hover .contactless {
+.cardStage:hover .contactless {
   opacity: 1;
   transform: rotate(90deg) scale(1.14);
 }
@@ -280,10 +307,19 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 20px;
+  transform: translate3d(
+    calc(var(--px) * 5px),
+    calc(var(--py) * 4px),
+    24px
+  );
 }
 
 .cardFooter > div {
   min-width: 0;
+}
+
+.cardFooter > div:first-child {
+  transform-origin: left center;
 }
 
 .holderLabel,
@@ -312,8 +348,10 @@
 }
 
 .holder {
+  position: relative;
   max-width: 130px;
   text-align: right;
+  transform-origin: right center;
 }
 
 .holder strong {
@@ -325,10 +363,16 @@
 .decorativeCircles {
   position: absolute;
   z-index: 2;
-  right: 21px;
-  bottom: 55px;
+  right: 0;
+  bottom: calc(100% + 6px);
   display: flex;
   pointer-events: none;
+  transform-origin: right bottom;
+  transform: translate3d(
+    calc(var(--px) * 2px),
+    calc(var(--py) * 2px),
+    6px
+  );
 }
 
 .decorativeCircles span {
@@ -350,9 +394,36 @@
   background: rgba(255, 201, 42, 0.94);
 }
 
-.wrapper:hover .decorativeCircles span:last-child {
+.cardStage:hover .decorativeCircles span:last-child {
   margin-left: -5px;
   transform: scale(1.06);
+}
+
+/* Clone usado na transição em tela cheia */
+:global([data-transition-clone="true"]) {
+  aspect-ratio: auto !important;
+  min-height: 0 !important;
+}
+
+:global([data-transition-clone="true"]) .brand,
+:global([data-transition-clone="true"]) .cardMiddle,
+:global([data-transition-clone="true"]) .cardFooter > div:first-child,
+:global([data-transition-clone="true"]) .holder {
+  transition: transform 440ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:global([data-transition-clone="true"][data-transition-phase="fullscreen"]) .brand,
+:global([data-transition-clone="true"][data-transition-phase="fullscreen"]) .cardMiddle,
+:global([data-transition-clone="true"][data-transition-phase="fullscreen"]) .cardFooter > div:first-child,
+:global([data-transition-clone="true"][data-transition-phase="fullscreen"]) .holder {
+  transform: scale(1.28);
+}
+
+:global([data-transition-clone="true"][data-transition-phase="contracting"]) .brand,
+:global([data-transition-clone="true"][data-transition-phase="contracting"]) .cardMiddle,
+:global([data-transition-clone="true"][data-transition-phase="contracting"]) .cardFooter > div:first-child,
+:global([data-transition-clone="true"][data-transition-phase="contracting"]) .holder {
+  transform: scale(1);
 }
 
 .actions {
@@ -446,26 +517,5 @@
   .detailsButton {
     width: 100%;
     justify-content: space-between;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card,
-  .card::before,
-  .glare,
-  .glow,
-  .card::after,
-  .brand,
-  .chip,
-  .contactless,
-  .decorativeCircles span,
-  .removeButton,
-  .detailsButton,
-  .detailsButton svg {
-    transition: none;
-  }
-
-  .wrapper:hover .card {
-    transform: none;
   }
 }
